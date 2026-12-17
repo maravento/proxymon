@@ -559,7 +559,7 @@ function grepSearch() {
   fetch('api.php?grep=' + encodeURIComponent(q))
     .then(function(r){ return r.json(); })
     .then(function(data) {
-      if (data.error) { showError(data.error); isLoading = false; closeGrep(true); return; }
+      if (data.error) { isLoading = false; closeGrep(false); showError(data.error); return; }
 
       ALL = buildIndex(data.rows || []);
       fileOffset = data.offset || 0;
@@ -580,9 +580,9 @@ function grepSearch() {
       // No polling in grep mode
     })
     .catch(function(e) {
-      showError('Cannot reach api.php — ' + e.message);
       isLoading = false;
-      closeGrep(true);
+      closeGrep(false);
+      showError('Cannot reach api.php — ' + e.message);
     });
 }
 
@@ -759,6 +759,8 @@ function renderTable(q, animateFirst) {
 // ── Sort ──────────────────────────────────────────────────────────────
 function sortRows(rows) {
   var key = sortKey;
+  // Rows arrive newest first, in log order
+  if (key === 'ts') { if (sortDir === 1) rows.reverse(); return; }
   rows.sort(function(a, b) {
     var va = a[key], vb = b[key];
     if (key === 'bytes' || key === 'elapsed') { va = parseInt(va)||0; vb = parseInt(vb)||0; return (va - vb) * sortDir; }

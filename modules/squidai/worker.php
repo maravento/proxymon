@@ -899,11 +899,15 @@ function parseAccessLog(string $ip, string $date, bool $groupWww = true): array 
             $line = trim($line);
             if (!$line) continue;
 
+            // Filter by date before splitting the line. Squid can write lines a few
+            // milliseconds out of order, so a later date does not end the scan.
+            $ts = (float)$line;
+            if ($ts < $startTs || $ts >= $endTs) continue;
+
             // Squid format:: "1234567890.123   1234 192.168.1.1 TCP_MISS/200 12345 GET http://domain/path ..."
             $parts = preg_split('/\s+/', $line);
             if (count($parts) < 7) continue;
 
-            $ts      = (float)$parts[0];
             $clientIp = $parts[2];
             $action   = $parts[3] ?? '';
             $bytes    = (int)$parts[4];
@@ -915,13 +919,8 @@ function parseAccessLog(string $ip, string $date, bool $groupWww = true): array 
             // total. Blocked activity has its own reports.
             if (stripos($action, 'DENIED') !== false) continue;
 
-            // Filter by IP and date
+            // Filter by IP
             if ($clientIp !== $ip) continue;
-            if ($ts < $startTs || $ts >= $endTs) {
-                // Optimization: if we're already past the date, exit
-                if ($ts >= $endTs && count($domains) > 0) { fclose($fh); break 2; }
-                continue;
-            }
 
             // Extract domain
             $domain = extractDomain($url, $groupWww);

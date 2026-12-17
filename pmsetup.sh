@@ -289,6 +289,7 @@ install_apache2() {
     if (( ${#missing_pkgs[@]} == 0 )); then
         info "apache2 and php already present"
     else
+        check_internet
         retry_cmd "install packages" env DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "${missing_pkgs[@]}" \
             || { err "[1/2] cannot install ${missing_pkgs[*]}"; abort "[2/2] install them with apt, then re-run -abort"; }
         systemctl enable apache2 &>/dev/null || true
@@ -390,7 +391,7 @@ ${SQUID_LOG_DIR:-/var/log/squid}/*.log {
 EOF
     chown root:root "$rotate_file"
     chmod 644 "$rotate_file"
-    info "${rotate_file#/etc/} replaced, previous kept as .bak -fixed"
+    info "${rotate_file#/etc/} replaced, .bak kept -fixed"
 }
 
 squid_preexisting=1
@@ -718,12 +719,15 @@ update_stop_service() {
     case "$state" in
         active|reloading|activating|deactivating) update_services+=("$unit") ;;
         inactive|failed) ;;
-        *) update_error "unexpected service state: $unit ($state)" ;;
+        *)
+            log "ERROR: [1/2] $unit state: $state"
+            update_error "[2/2] unexpected service state"
+            ;;
     esac
     update_stopped_services+=("$unit")
     systemctl stop "$unit" || update_error "cannot stop service: $unit"
     state=$(systemctl show -p ActiveState --value "$unit") || update_error "cannot inspect stopped: $unit"
-    [ "$state" = inactive ] || {
+    [[ "$state" = inactive || "$state" = failed ]] || {
         log "ERROR: [1/2] $unit state: $state"
         update_error "[2/2] $unit did not stop"
     }
@@ -736,7 +740,7 @@ update_wait_jobs() {
     done
     for unit in "${update_stopped_services[@]}"; do
         state=$(systemctl show -p ActiveState --value "$unit") || update_error "cannot inspect stopped: $unit"
-        [ "$state" = inactive ] || update_error "service restarted in update: $unit"
+        [[ "$state" = inactive || "$state" = failed ]] || update_error "service restarted in update: $unit"
     done
 }
 
@@ -757,7 +761,7 @@ update_apply() {
         if [ -z "$source" ]; then
             if [ ! -d "$(dirname "$target")" ]; then
                 install -d -m 755 -o root -g root -- "$(dirname "$target")" \
-                    || update_error "cannot prepare destination parent: $(basename "$target")"
+                    || update_error "cannot create dir for $(basename "$target")"
             fi
             continue
         fi
@@ -2085,6 +2089,48 @@ register_project_cron() {
         "@monthly root $CONFIG_DIR/tools/pmbk.sh"
 }
 
+# SERVICES WATCHDOG
+# Shared by PyDHCP, Proxymon, SMBStack and UHM, and downloaded from vault.
+# --install keeps the one already present; --update replaces it. A failure
+# never aborts the installer: the project works without the watchdog.
+install_serviceswatch() {
+    local watch_url="https://raw.githubusercontent.com/maravento/vault/refs/heads/master/scripts/bash/serviceswatch.sh"
+    local watch_tmp watch_code watch_rc=0 watch_ok=0
+    if [ "$1" = install ] && [ -f /etc/scr/serviceswatch.sh ] && [ -f /etc/cron.d/serviceswatch ]; then
+        info "serviceswatch already installed"
+        return 0
+    fi
+    if watch_tmp=$(mktemp); then
+        watch_code=$(retry_cmd "download serviceswatch" curl -fsL --connect-timeout 15 --max-time 60 \
+            -w '%{http_code}' -o "$watch_tmp" "$watch_url") || watch_rc=$?
+        # Every attempt prints its code: keep the last one
+        watch_code="${watch_code: -3}"
+        case "${watch_code:-000}" in
+            2*) if (( watch_rc == 0 )); then
+                    log "SAVED: serviceswatch.sh"
+                    if [ "$(head -n 1 "$watch_tmp")" = '#!/bin/bash' ] && bash -n "$watch_tmp" 2>/dev/null \
+                        && bash "$watch_tmp" --install; then
+                        watch_ok=1
+                    fi
+                else
+                    log "PARTIAL: $watch_url"
+                fi ;;
+            000) log "TIMEOUT: $watch_url" ;;
+            5*) log "BUSY: $watch_code $watch_url" ;;
+            404|410) log "BROKEN: $watch_code $watch_url" ;;
+            *) log "HTTP_ERROR: $watch_code $watch_url" ;;
+        esac
+        rm -f -- "$watch_tmp"
+    fi
+    (( watch_ok )) && return 0
+    if [ -f /etc/scr/serviceswatch.sh ]; then
+        warn "serviceswatch not updated, old one kept -alert"
+    else
+        warn "serviceswatch missing; run --update later -alert"
+    fi
+    return 0
+}
+
 # APACHE LOGROTATE
 # Apache keeps 14 rotations by default; the projects keep 7
 set_apache_logrotate() {
@@ -2122,7 +2168,7 @@ EOF
     fi
     chown root:root "$apache_rotate" && chmod 644 "$apache_rotate" \
         || { warn "cannot set ${apache_rotate#/etc/} permissions -alert"; return 0; }
-    info "${apache_rotate#/etc/} replaced, previous kept as .bak -fixed"
+    info "${apache_rotate#/etc/} replaced, .bak kept -fixed"
 }
 
 install_project_logrotate() {
@@ -2619,6 +2665,7 @@ EOF
     info "Active Apache sites: $active_sites"
 
     register_project_cron || abort "cannot write proxymon cron -abort"
+    install_serviceswatch install
 
     info "Proxy Monitor installed successfully"
     # The panel is bound to loopback above and proxymon.conf allows 127.0.0.1
@@ -2708,6 +2755,8 @@ do_update() {
     [ -f /etc/apache2/ports.conf ] && [ ! -L /etc/apache2/ports.conf ] \
         || update_error "required destination missing or invalid: /etc/apache2/ports.conf"
     update_reset /etc/cron.d/proxymon
+    # Wait for a running watchdog before copying files
+    update_jobs+=(/etc/scr/serviceswatch.sh)
     local file rel mode
     [ -r "$script_dir/config/update-files.txt" ] || update_error "missing source: config/update-files.txt"
     while IFS= read -r rel || [ -n "$rel" ]; do
@@ -2782,6 +2831,7 @@ do_update() {
     apache2ctl configtest || update_error "Apache configuration invalid"
     register_project_cron || update_error "cannot regenerate proxymon cron"
     update_finish
+    install_serviceswatch update
     info "Proxy Monitor updated successfully"
 }
 
@@ -2805,7 +2855,9 @@ do_uninstall() {
         return 0
     fi
 
-    if bash "$CONFIG_DIR/tools/pmbk.sh"; then
+    local backup_script="$CONFIG_DIR/tools/pmbk.sh"
+    [ -f "$backup_script" ] || backup_script="$script_dir/config/tools/pmbk.sh"
+    if bash "$backup_script"; then
         info "backup taken with pmbk.sh"
     else
         abort "pmbk.sh: backup failed -abort"
@@ -2938,6 +2990,10 @@ do_uninstall() {
     failure_message="cannot list enabled Apache sites"
     remaining_sites=$(a2query -s | awk '{print $1}' | paste -sd ' ')
     info "Remaining Apache sites: $remaining_sites"
+
+    if [ -f /etc/scr/serviceswatch.sh ]; then
+        bash /etc/scr/serviceswatch.sh --uninstall || warn "cannot remove serviceswatch -alert"
+    fi
 
     info "Proxy Monitor uninstalled successfully"
     info "Restart to clear remaining temporary Bandata rules"

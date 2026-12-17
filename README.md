@@ -169,7 +169,7 @@ proxymon/
 │   │       ├── banmonth.txt              # monthly blocks [0600 root:root]
 │   │       └── banweek.txt               # weekly blocks [0600 root:root]
 │   ├── tools/                            # deployed to: /etc/proxymon/tools [0755 root:root]
-│   │   ├── pmbk.sh                       # configuration backup [0750 root:root]
+│   │   ├── pmbk.sh                       # backup and restore [0750 root:root]
 │   │   ├── proxymonenv.sh                # shared Bash configuration reader [0644 root:root]
 │   │   ├── reports/                      # traffic report tools [0755 root:root]
 │   │   └── squidtool.sh                  # log search and traffic reports [0750 root:root]
@@ -193,9 +193,13 @@ etc/
 │   └── proxymon                          # configuration backups [0700 root:root]
 ├── cron.d/
 │   ├── proxymon                          # ProxyMon scheduled tasks [0644 root:root]
-│   └── proxymon.lock                     # cron writer lock [0600 root:root]
+│   ├── proxymon.lock                     # cron writer lock [0600 root:root]
+│   └── serviceswatch                     # shared watchdog task [0644 root:root]
 ├── logrotate.d/
-│   └── proxymon                          # ProxyMon log rotation policy [0644 root:root]
+│   ├── proxymon                          # ProxyMon log rotation policy [0644 root:root]
+│   └── serviceswatch                     # shared watchdog log rotation [0644 root:root]
+├── scr/
+│   └── serviceswatch.sh                  # shared services watchdog, downloaded from vault [0750 root:root]
 └── squid/
     └── acl/                              # Squid ACL directory, read by the proxy user [0755 root:root]
         ├── blockdomains.txt              # blocked domains [0644 root:root]
@@ -209,7 +213,8 @@ var/
     │   ├── proxymon_error.log            # panel error log [0640 root:adm]
     │   ├── warning_access.log            # warning page access log [0640 root:adm]
     │   └── warning_error.log             # warning page error log [0640 root:adm]
-    └── proxymon.log                      # ProxyMon application log [0640 root:adm]
+    ├── proxymon.log                      # ProxyMon application log [0640 root:adm]
+    └── serviceswatch.log                 # shared watchdog log [0640 root:adm after rotation]
 ```
 
 ## HOW TO USE
@@ -382,8 +387,8 @@ sudo bash pmsetup.sh --help   # or -h
 | `ALLOW_LIST` | `bandata.sh` | `allowdata.txt`: IPs exempt from every quota. This is the only Bandata ACL the administrator edits, manually on the server. The web interface does not provide an editor. | `allowdata.txt`: IP exentas de toda cuota. Es la única ACL de Bandata que edita el administrador, manualmente en el servidor. La interfaz web no permite editarla. |
 | `BLOCK_LIST_DAY`, `BLOCK_LIST_WEEK`, `BLOCK_LIST_MONTH` | `bandata.sh` | `banday.txt`, `banweek.txt` and `banmonth.txt`: block lists managed automatically by Bandata. Do not edit them manually; the web interface does not provide an editor. | `banday.txt`, `banweek.txt` y `banmonth.txt`: listas de bloqueo administradas automáticamente por Bandata. No deben editarse manualmente; la interfaz web no permite editarlas. |
 | `SQUID_LOG_DIR`, `SQUID_LOG_FILE` | `pmsetup.sh`, `squidtool.sh`, `api.php`, `worker.php`, Squidreports, Squidmon | Squid log directory and `access.log` path | Directorio de logs de Squid y ruta de `access.log` |
-| `SQUID_MGR_HOST`, `SQUID_MGR_PORT` | `connections.php` | Where Squid's cache manager answers; Logview reads the requests in flight from it. `SQUID_MGR_PORT` defaults to `3128` and is shared with other projects | Dirección y puerto del administrador de caché de Squid; Logview consulta allí las solicitudes en curso. `SQUID_MGR_PORT` tiene valor inicial `3128` y se comparte con otros proyectos |
-| `SQUID_INTERCEPT_PORT` | Other projects | Squid intercept port, default `3129`. Shared key for other projects. | Puerto transparente de Squid, valor inicial `3129`. Clave compartida para otros proyectos. |
+| `SQUID_MGR_HOST`, `SQUID_MGR_PORT` | `connections.php` | Where Squid's cache manager answers; Logview reads the requests in flight from it. `SQUID_MGR_PORT` defaults to `3128` | Dirección y puerto del administrador de caché de Squid; Logview consulta allí las solicitudes en curso. `SQUID_MGR_PORT` tiene valor inicial `3128` |
+| `SQUID_INTERCEPT_PORT` | None | Record of the Squid intercept port, default `3129`. No script reads it | Registro del puerto transparente de Squid, valor inicial `3129`. Ningún script lo lee |
 | `SQUID_MGR_PASSWD` | `connections.php` | Empty by default. Set it only if `squid.conf` declares `cachemgr_passwd mypassword all`, and use the very same value | Vacía de forma predeterminada. Defínala únicamente si `squid.conf` declara `cachemgr_passwd mipassword all`, y utilice el mismo valor |
 | `WARNING_HTML` | `bandata.sh` | Captive portal page where Bandata writes the current quota values | Página del portal cautivo donde Bandata escribe los valores de cuota vigentes |
 | `CACHE_PATH` | `pmsetup.sh`, `worker.php` | SquidAI cache directory, owned by `www-data` with mode `750` | Directorio de caché de SquidAI, propiedad de `www-data` con permisos `750` |
@@ -1300,7 +1305,7 @@ MAX_BANDWIDTH_MONTH=20G
 
 | Message | Description | Descripción |
 | ------- | ----------- | ----------- |
-| <img src="./img/logview-fulllog.png" width="97"> | Select this option to search the full log. | Seleccione esta opción para buscar en el registro completo. |
+| <img src="./img/logview-fulllog.png" width="97"> | Select this option to search the full log. If the search fails, a notice appears and the recent log reloads. | Seleccione esta opción para buscar en el registro completo. Si la búsqueda falla, aparece un aviso y se recarga el registro reciente. |
 | <img src="./img/logview-livelog.png" width="93"> | Select this option to return to the live view. | Seleccione esta opción para volver a la vista en tiempo real. |
 
 ##### Active Requests (Live)
@@ -1506,10 +1511,47 @@ sudo /etc/proxymon/tools/squidtool.sh
 | `sudo bash pmbk.sh` | Create a backup now | Crear una copia ahora |
 | `sudo bash pmbk.sh --install` | Register the `@monthly` cron entry | Registrar la entrada mensual en cron |
 | `sudo bash pmbk.sh --uninstall` | Remove the cron entry, keeping the archives | Quitar la entrada de cron, conservando los archivos ZIP |
+| `sudo bash pmbk.sh --restore` | Restore a backup chosen from the list | Restaurar una copia elegida de la lista |
 
-> Backs up Proxymon into `BACKUP_DIR/pmbk_<YYYYMMDD_HHMMSS>.zip` (`BACKUP_DIR` must be `/etc/bak/proxymon`). After publishing, it deletes other contents and keeps the 3 most recent archives. `pmsetup.sh --install` registers the monthly cron entry automatically; `pmsetup.sh --uninstall` removes it before removing the project. Restore with `sudo unzip -X ARCHIVE.zip -d /` to recover the stored Unix ownership and permissions. Validate the archive in an isolated directory before restoring.
+> Backs up Proxymon into `BACKUP_DIR/pmbk_<YYYYMMDD_HHMMSS>.zip` (`BACKUP_DIR` must be `/etc/bak/proxymon`). After publishing, it deletes other contents and keeps the 3 most recent archives. `pmsetup.sh --install` registers the monthly cron entry automatically; `pmsetup.sh --uninstall` removes it before removing the project. Use `--restore` to restore one.
 >
-> Respalda Proxymon en `BACKUP_DIR/pmbk_<YYYYMMDD_HHMMSS>.zip` (`BACKUP_DIR` debe ser `/etc/bak/proxymon`). Tras publicar, elimina el resto del contenido y conserva los tres archivos ZIP más recientes. `pmsetup.sh --install` registra la entrada mensual de cron automáticamente; `pmsetup.sh --uninstall` la elimina antes de quitar el proyecto. Restaure con `sudo unzip -X ARCHIVO.zip -d /` para recuperar propietarios y permisos Unix almacenados. Valide el archivo en un directorio aislado antes de restaurar.
+> Respalda Proxymon en `BACKUP_DIR/pmbk_<YYYYMMDD_HHMMSS>.zip` (`BACKUP_DIR` debe ser `/etc/bak/proxymon`). Tras publicar, elimina el resto del contenido y conserva los tres archivos ZIP más recientes. `pmsetup.sh --install` registra la entrada mensual de cron automáticamente; `pmsetup.sh --uninstall` la elimina antes de quitar el proyecto. Para restaurar una copia, use `--restore`.
+
+##### Restore
+
+| Description | Descripción |
+|---|---|
+| **Steps**. `--restore` lists the backups by date and asks you to choose one; Enter cancels. It shows what it replaces and asks you to type `RESTORE`. It then makes a new backup and stops if that fails. Proxymon must be installed in the same folders as the backup. It works even if `proxymon.env` is missing or damaged. | **Pasos**. `--restore` lista las copias por fecha y pide elegir una; Enter cancela. Muestra lo que reemplaza y pide escribir `RESTORE`. Después hace una copia nueva y se detiene si esta falla. Proxymon debe estar instalado en las mismas carpetas que la copia. Funciona aunque `proxymon.env` falte o esté dañado. |
+| **Restored**. `proxymon.env`, `CONFIG_DIR`, `WEB_ROOT`, the Apache sites `proxymon.conf` and `warning.conf`, the project `logrotate` and cron files, and the Squid lists `blockpatterns.txt`, `blockdomains.txt` and `blocktlds.txt`. Quotas, `allowdata.txt` and the AI key return to those of that date. | **Se restaura**. `proxymon.env`, `CONFIG_DIR`, `WEB_ROOT`, los sitios de Apache `proxymon.conf` y `warning.conf`, los archivos de `logrotate` y cron del proyecto, y las listas de Squid `blockpatterns.txt`, `blockdomains.txt` y `blocktlds.txt`. Las cuotas, `allowdata.txt` y la clave de la IA vuelven a las de esa fecha. |
+| **Kept**. Current reports, `banday.txt`, `banweek.txt`, `banmonth.txt`, the `mac-*.txt` lists and the other Squid lists. Only missing ones are recovered from the backup. | **Se conserva**. Los informes actuales, `banday.txt`, `banweek.txt`, `banmonth.txt`, las listas `mac-*.txt` y las demás listas de Squid. Solo se recupera de la copia lo que falte. |
+| **Not restored**. `pmbk.sh`, `php.ini`, `ports.conf`, `apache2.conf`, `security.conf` and `mpm_prefork.conf`. The backup does not include `squid.conf`. | **No se restaura**. `pmbk.sh`, `php.ini`, `ports.conf`, `apache2.conf`, `security.conf` y `mpm_prefork.conf`. La copia no incluye `squid.conf`. |
+| **Refused**. A damaged backup, one with unexpected files, one whose `proxymon.env` is invalid or has another `BACKUP_DIR`, one whose `SERVER_IP` is not on its `LAN` interface on this server, or one where a folder is a link on only one side. | **Se rechaza**. Una copia dañada, una con archivos inesperados, una cuyo `proxymon.env` es inválido o tiene otro `BACKUP_DIR`, una cuya `SERVER_IP` no está en su interfaz `LAN` en este servidor, o una donde una carpeta es un enlace en un solo lado. |
+| **Interruption**. Apache and Squid are reloaded if they are running. `--restore` waits up to 60 seconds for `bandata.sh` to finish. If the restore fails, the message says what to do: repeat it, or choose the newest backup. After a failed restore the chosen backup is kept, so there can be more than three until the next backup or restore that ends well. | **Interrupción**. Apache y Squid se recargan si están en marcha. `--restore` espera hasta 60 segundos a que termine `bandata.sh`. Si la restauración falla, el mensaje indica qué hacer: repetirla o elegir la copia más nueva. Tras una restauración fallida se conserva la copia elegida; puede haber más de tres hasta el siguiente respaldo o restauración que termine bien. |
+| **After a failed update**. A failed `pmsetup.sh --update` leaves the project cron file paused. `--restore` activates it again and starts Apache. Choose a backup made before the failure: one made during the pause does not include the cron file. `--restore` does not run while `pmsetup.sh` is running. | **Después de una actualización fallida**. Un `pmsetup.sh --update` fallido deja en pausa el archivo cron del proyecto. `--restore` lo activa de nuevo e inicia Apache. Elija una copia anterior al fallo: una hecha durante la pausa no incluye el archivo cron. `--restore` no se ejecuta mientras `pmsetup.sh` esté en marcha. |
+| **Ports**. If Apache does not listen on the ports of the backup, a warning asks you to run `pmsetup.sh --update`. | **Puertos**. Si Apache no escucha en los puertos de la copia, un aviso pide ejecutar `pmsetup.sh --update`. |
+
+### SERVICESWATCH
+
+<table width="100%">
+  <tr>
+    <td style="width: 50%; vertical-align: top;">
+      <code>serviceswatch.sh</code> restarts stopped services. It is shared by PyDHCP, Proxymon, SMBStack and UHM, and a server has only one copy in <code>/etc/scr/</code>. Cron runs it every minute.<br><br>For Proxymon it checks <code>squid</code> and <code>apache2</code>. It ignores services that are missing or disabled.<br><br>If a restart fails, it waits ten minutes before trying that service again. It does nothing while a project update is in progress.<br><br>The installer downloads it from <a href="https://raw.githubusercontent.com/maravento/vault/master/scripts/bash/serviceswatch.sh">vault</a> only if it is missing, and <code>--update</code> replaces it with the current version. If the download fails, the installer warns and continues; run <code>--update</code> later to get it. Uninstalling removes it only when none of the four projects remains.
+    </td>
+    <td style="width: 50%; vertical-align: top;">
+      <code>serviceswatch.sh</code> levanta los servicios detenidos. Lo comparten PyDHCP, Proxymon, SMBStack y UHM, y un servidor tiene una sola copia en <code>/etc/scr/</code>. Cron lo ejecuta cada minuto.<br><br>Para Proxymon revisa <code>squid</code> y <code>apache2</code>. Ignora los servicios que no existen o están deshabilitados.<br><br>Si un reinicio falla, espera diez minutos antes de volver a intentarlo con ese servicio. No hace nada mientras se actualiza un proyecto.<br><br>El instalador lo descarga de <a href="https://raw.githubusercontent.com/maravento/vault/master/scripts/bash/serviceswatch.sh">vault</a> solo si no existe, y <code>--update</code> lo reemplaza por la versión actual. Si la descarga falla, el instalador avisa y continúa; ejecute <code>--update</code> después para obtenerlo. La desinstalación lo quita solo cuando no queda ninguno de los cuatro proyectos.
+    </td>
+  </tr>
+</table>
+
+```text
+# /var/log/serviceswatch.log
+2026-12-16 11:08:01 WARNING: squid is down -alert
+2026-12-16 11:08:02 INFO: squid restarted -fixed
+```
+
+> To stop a service for maintenance, disable it too: `sudo systemctl disable --now squid`. Otherwise it starts again within a minute.
+>
+> Para detener un servicio por mantenimiento, deshabilítalo también: `sudo systemctl disable --now squid`. De lo contrario, vuelve a arrancar en un minuto.
 
 ### PROXYMON LOGS
 
