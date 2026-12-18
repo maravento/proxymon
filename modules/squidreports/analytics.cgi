@@ -55,7 +55,9 @@ $valid=eval {$rules=ReportAnalytics::network_rules($main::proxymon_settings,$rul
 fail($@ || 'Invalid network configuration') unless $valid;
 my @suffixes;
 open my $sf,'<',dirname(__FILE__).'/domain-suffixes.txt' or fail('Cannot read domain suffixes');
-while (<$sf>) { chomp; push @suffixes,$_ if $_ ne '' && !/^#/; }
+# The header line "# VERSION: 2026-10-17_..." dates the list for the notice
+my $suffix_version='';
+while (<$sf>) { chomp; $suffix_version=$1 if !$suffix_version && /^# VERSION: (\d{4}-\d{2}-\d{2})/; push @suffixes,$_ if $_ ne '' && !/^#/; }
 close $sf or fail('Cannot finish reading domain suffixes');
 for (@$extra_suffixes) { fail('Invalid domain suffix') unless defined && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/; push @suffixes,$_; }
 my %suffix_lookup=map {$_=>1} @suffixes;
@@ -207,7 +209,7 @@ print '<option'.($p{metric} eq $_?' selected':'').' value="'.$_.'">'.$metrics{$_
 print '</select></label><button>Apply</button></form><p>Use the selected period fields. Week uses ISO week numbering and ISO week-year.</p><h2>'.$titles{$p{view}}.' · '.h($period).'</h2>';
 for (qw(network domain site user)) { print '<p>'.ucfirst($_).': <strong>'.h($p{$_}).'</strong></p>' if $p{$_} ne ''; }
 print '<details class="notice"><summary>Incomplete statistics: '.scalar(@missing).' '.(@missing == 1 ? 'day' : 'days').' missing.</summary><p>Missing dates: '.h(join(', ', map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>Results cover available metrics only. Regenerate these dates from retained Squid logs.</p></details>' if @missing;
-print '<p class="notice">Domain grouping uses the historical SquidAnalyzer suffix list and configured additions. It is not a current Public Suffix List.</p>' if $p{view} eq 'domains';
+print '<p class="notice">Domains are grouped with the Public Suffix List'.($suffix_version ne '' ? ' ('.h($suffix_version).')' : '').' and configured additions. Refresh it with domain-suffixes-update.sh.</p>' if $p{view} eq 'domains';
 if ($p{view} eq 'series') {
     my ($bytes,$requests)=(0,0);
     for (values %original) { $bytes+=$_->{bytes}; $requests+=$_->{requests}; }

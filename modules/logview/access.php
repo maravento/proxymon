@@ -310,8 +310,8 @@ tbody td{
       placeholder="Search logs…"
       aria-label="Search IP, URL, user, method or HTTP code"
       onkeydown="if(event.key==='Enter')grepSearch()">
-    <button class="btn-grep" id="btnGrep" onclick="toggleGrep()" title="Search entire log file">
-      🔎 Full log
+    <button class="btn-grep" id="btnGrep" onclick="toggleGrep()" title="Search access.log and access.log.1">
+      🔎 Search
     </button>
   </div>
 
@@ -369,7 +369,7 @@ tbody td{
 
 <!-- ── Grep mode banner ───────────────────────────────────────────────── -->
 <div class="grep-banner" id="grepBanner">
-  🔎 Full-log search: <b id="grepTerm"></b> &nbsp;—&nbsp; <span id="grepCount">0</span> results found across entire log file
+  🔎 Search: <b id="grepTerm"></b> &nbsp;—&nbsp; <span id="grepCount">0</span> results in access.log and access.log.1<span id="grepCap" style="display:none">&nbsp;(latest 5000 only)</span>
   <button class="close-grep" onclick="closeGrep()" title="Back to live view">✕ Back to live</button>
 </div>
 
@@ -501,7 +501,6 @@ function reload() {
   document.getElementById('errorMsg').innerHTML = '';
 
   var lines = document.getElementById('fLines').value;
-  var t0 = performance.now();
 
   fetch('api.php?lines=' + lines)
     .then(function(r){ return r.json(); })
@@ -512,8 +511,6 @@ function reload() {
       fileOffset = data.offset || 0;
       fileId = data.file_id || '';
 
-      var elapsed = (performance.now() - t0).toFixed(0);
-      document.getElementById('sTime').textContent = elapsed + ' ms';
       document.getElementById('sPath').textContent = data.log_file || '';
 
       applyFilters();
@@ -526,7 +523,7 @@ function reload() {
     });
 }
 
-// ── Grep full-log search ──────────────────────────────────────────────
+// ── Grep search (access.log and .1) ──────────────────────────────────────────────
 function toggleGrep() {
   if (grepMode) {
     closeGrep(false);
@@ -551,10 +548,8 @@ function grepSearch() {
   btn.innerHTML = '<span class="spinner"></span> Searching...';
 
   document.getElementById('tbody').innerHTML =
-    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">Searching entire log file...</td></tr>';
+    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">Searching access.log and access.log.1...</td></tr>';
   document.getElementById('errorMsg').innerHTML = '';
-
-  var t0 = performance.now();
 
   fetch('api.php?grep=' + encodeURIComponent(q))
     .then(function(r){ return r.json(); })
@@ -564,14 +559,13 @@ function grepSearch() {
       ALL = buildIndex(data.rows || []);
       fileOffset = data.offset || 0;
 
-      var elapsed = (performance.now() - t0).toFixed(0);
-      document.getElementById('sTime').textContent = elapsed + ' ms';
       document.getElementById('sPath').textContent = data.log_file || '';
 
       // Show grep banner
       var banner = document.getElementById('grepBanner');
       document.getElementById('grepTerm').textContent = q;
       document.getElementById('grepCount').textContent = ALL.length.toLocaleString();
+      document.getElementById('grepCap').style.display = data.truncated ? 'inline' : 'none';
       banner.style.display = 'flex';
 
       applyFilters();
@@ -590,14 +584,14 @@ function setGrepBtnOn() {
   var btn = document.getElementById('btnGrep');
   btn.classList.add('grep-on');
   btn.innerHTML = '✕ Live mode';
-  btn.title = 'Exit full-log search, back to live view';
+  btn.title = 'Exit search, back to live view';
 }
 
 function resetGrepBtn() {
   var btn = document.getElementById('btnGrep');
   btn.classList.remove('grep-on');
-  btn.innerHTML = '🔎 Full log';
-  btn.title = 'Search entire log file';
+  btn.innerHTML = '🔎 Search';
+  btn.title = 'Search access.log and access.log.1';
 }
 
 function closeGrep(silent) {

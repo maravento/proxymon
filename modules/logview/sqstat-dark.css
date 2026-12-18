@@ -1,7 +1,7 @@
 /*
  * SqStat dark theme
  * FILE: logview/sqstat-dark.css
- SqStat Dark Theme */
+ */
 
 /* Global styles */
 html.dark body {
@@ -121,52 +121,10 @@ html.dark tt, html.dark code {
 	font-weight: bold;
 }
 
-/* Copyleft and footer */
-html.dark .copyleft {
-	font-family: Verdana, sans-serif;
-	font-size: 10px;
-	color: #aaaaaa;
-	text-align: center;
-	margin-top: 15px;
-}
-
-html.dark .copyleft a {
-	text-decoration: none;
-	color: #90CAF9;
-}
-
-html.dark .copyleft a:hover {
-	text-decoration: underline;
-	color: #BBDEFB;
-}
-
 /* Forms */
 html.dark FORM {
 	margin: 0;
 	padding: 0;
-}
-
-/* DHTML tooltip */
-html.dark #dhtmltooltip {
-	position: absolute;
-	border: 2px solid #4a4a4a;
-	padding: 8px;
-	background-color: #2a2a2a;
-	color: #ffffff;
-	visibility: hidden;
-	z-index: 100;
-	font-family: Verdana, sans-serif;
-	font-size: 10px;
-	border-radius: 5px;
-	box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
-}
-
-html.dark #dhtmlpointer {
-	position: absolute;
-	left: -300px;
-	z-index: 101;
-	visibility: hidden;
-	filter: invert(1) hue-rotate(180deg);
 }
 
 /* Speed and numeric data colors */

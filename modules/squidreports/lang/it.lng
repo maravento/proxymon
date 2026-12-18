@@ -3,8 +3,6 @@
 #Version   : 1.5
 #Translator: LeOS <leos (@) bilug.linux.it>, 
 #Date      : 12-Maj-2005
-MSG_CODEPAGE=ISO-8859-1
-MSG_%BYTES=%BYTES
 MSG_ACCESSED_SITE=Sito visitato
 MSG_AVERAGE=Media
 MSG_BIG_FILE_DOWNLOAD_REPORT=Grandi File Scaricati
@@ -34,8 +32,6 @@ MSG_TIME_LINK=[ora]
 MSG_URL=URL
 MSG_UPDATE=aggiorna
 MSG_USER=Utente
-MSG_USER_WHO_USE_SITE=Utente che usa il Sito
-MSG_USERID=USERID
 MSG_USERS=Utenti
 MSG_WHO=chi
 MSG_WHOLE=Tutto

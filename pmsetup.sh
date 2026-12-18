@@ -32,39 +32,6 @@ fi
 # ------------------------------------------------------------------------------
 
 # error handling
-install_php_hardening() (
-    local conf_dir="${1%/*}/conf.d" target staged
-    [ -d "$conf_dir" ] || return 1
-    target="$conf_dir/99-project-php-hardening.ini"
-    staged=$(mktemp -- "$target.XXXXXXXX") || return 1
-    trap 'rm -f -- "$staged"' EXIT
-    cat > "$staged" <<'PHP_HARDENING' || return 1
-expose_php = Off
-display_errors = Off
-display_startup_errors = Off
-log_errors = On
-allow_url_include = Off
-enable_dl = Off
-session.use_strict_mode = 1
-session.use_only_cookies = 1
-session.cookie_httponly = 1
-session.upload_progress.enabled = 0
-file_uploads = Off
-upload_max_filesize = 2M
-post_max_size = 8M
-max_file_uploads = 20
-PHP_HARDENING
-    [ ! -L "$target" ] || return 1
-    if [ -e "$target" ]; then
-        [ -f "$target" ] || return 1
-        if cmp -s -- "$staged" "$target" && [ "$(stat -c %a -- "$target")" = 644 ]; then
-            return 0
-        fi
-        [ -f "$target.bak" ] || cp -p -- "$target" "$target.bak" || return 1
-    fi
-    chmod 0644 -- "$staged" && mv -fT -- "$staged" "$target"
-)
-
 report_failure() {
     local failure_text="$failure_message"
     failure_text+=" -abort"
@@ -202,6 +169,140 @@ configure_locations() {
     [ "$PANEL_PORT" != "$WARNING_PORT" ] || abort "panel and warning ports must differ -abort"
 }
 
+# dependencies
+# Every package the deployed components need. Installed by install_deps
+# in --install and --update.
+apt_deps=(python3-yaml wget curl git zip unzip ipset nbtscan libcgi-pm-perl libgd-perl libjson-xs-perl coreutils fonts-lato fonts-liberation fonts-dejavu perl python3 cron sudo util-linux iproute2 passwd findutils sed grep hostname ncurses-bin systemd libc-bin iptables gzip procps logrotate diffutils bzip2)
+
+squid_preexisting=1
+
+# conflicting packages
+check_conflicts() {
+    local role="$1"; shift
+    local found=() dep_pkg
+    for dep_pkg in "$@"; do
+        if dpkg-query -W -f='${Status}' "$dep_pkg" 2>/dev/null | grep -q "ok installed"; then
+            found+=("$dep_pkg")
+        fi
+    done
+    if [ "${#found[@]}" -gt 0 ]; then
+        for dep_pkg in "${found[@]}"; do
+            warn "conflicting $role: $dep_pkg -alert"
+        done
+        abort "remove them with apt purge -abort"
+    fi
+}
+
+# port in use
+check_port() {
+    local proto="$1" port="$2" role="$3" port_listeners
+    if ! port_listeners=$(python3 - "${proto,,}" "$port" <<'PY'
+import subprocess
+import sys
+
+try:
+    result = subprocess.run(
+        ["ss", "-lnH", f"--{sys.argv[1]}", f"sport = :{sys.argv[2]}"],
+        capture_output=True,
+        text=True,
+    )
+except OSError:
+    sys.exit(1)
+if result.returncode != 0 or result.stderr.strip():
+    sys.exit(1)
+sys.stdout.write(result.stdout)
+PY
+    ); then
+        err "[1/2] cannot check ${proto^^} port $port"
+        abort "[2/2] fix the ss query before installing -abort"
+    fi
+    if [ -n "$port_listeners" ]; then
+        err "[1/2] ${proto^^} port $port in use by another $role"
+        abort "[2/2] stop that service before installing -abort"
+    fi
+}
+
+# check ipv4 interfaces
+list_ifaces() {
+    ip -br link show 2>/dev/null | awk '$1 != "lo" {sub(/@.*/, "", $1); printf "%s %s\n", $1, ($2 == "UP") ? "UP" : "DOWN"}'
+}
+
+list_ipv4_ifaces() {
+    local iface state
+    while read -r iface state; do
+        [ "$state" = UP ] || continue
+        if ip -4 -o addr show dev "$iface" scope global 2>/dev/null \
+            | awk '$4 != "" {found=1} END {exit !found}'; then
+            printf '%s\n' "$iface"
+        fi
+    done < <(list_ifaces)
+}
+
+check_ipv4_interfaces() {
+    local max_attempts=24 attempt=1
+
+    while (( attempt <= max_attempts )); do
+        if [ -n "$(list_ipv4_ifaces)" ]; then
+            return 0
+        fi
+        if (( attempt == 1 )); then
+            log "INFO: waiting for an interface with IPv4..."
+        fi
+        attempt=$((attempt + 1))
+        sleep 5
+    done
+
+    log "ERROR: no interface with IPv4 -abort"
+    exit 1
+}
+
+# check internet
+check_internet() {
+    local max_attempts=24 attempt=1
+
+    while (( attempt <= max_attempts )); do
+        if getent hosts www.google.com >/dev/null 2>&1; then
+            return 0
+        fi
+        if (( attempt == 1 )); then
+            log "INFO: waiting for internet..."
+        fi
+        attempt=$((attempt + 1))
+        sleep 5
+    done
+
+    log "ERROR: no internet connection -abort"
+    exit 1
+}
+
+check_static_lan() {
+    case "$(lan_ipv4_condition "$1" "$2")" in
+        static) return 0 ;;
+        dynamic) log "ERROR: [1/2] LAN $1: $2 uses DHCP" ;;
+        *) log "ERROR: [1/2] LAN $1: cannot verify IPv4 $2" ;;
+    esac
+    log "ERROR: [2/2] configure a static LAN IPv4 -abort"
+    exit 1
+}
+
+# ------------------------------------------------------------------------------
+# VARIABLES
+# ------------------------------------------------------------------------------
+
+proxymon_env="/etc/proxymon/proxymon.env"
+
+# validation - one variable per thing validated; use directly with =~
+UH_CIDR='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])/(3[0-2]|[12][0-9]|[0-9])$'
+UH_DNS='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])(,(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9]))*$'
+UH_UINT='^(0|[1-9][0-9]*)$'
+UH_SINT='^(0|-?[1-9][0-9]*)$'
+UH_MAX=9223372036854775807
+UH_MIN=-9223372036854775808
+
+# ------------------------------------------------------------------------------
+# FUNCTIONS
+# ------------------------------------------------------------------------------
+
 configure_apache_locations() {
     local failure_message="cannot update Apache site locations"
     local site old_root old_port old_config
@@ -252,11 +353,6 @@ configure_apache_locations() {
 package_installed() {
     [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]
 }
-
-# dependencies
-# Every package the deployed components need. Installed by install_deps
-# in --install and --update.
-apt_deps=(python3-yaml wget curl git zip unzip ipset nbtscan libcgi-pm-perl libgd-perl libjson-xs-perl coreutils fonts-lato fonts-liberation fonts-dejavu perl python3 cron sudo util-linux iproute2 passwd findutils sed grep hostname ncurses-bin systemd libc-bin iptables gzip procps logrotate diffutils bzip2)
 
 # Install the missing packages of apt_deps
 install_deps() {
@@ -394,134 +490,38 @@ EOF
     info "${rotate_file#/etc/} replaced, .bak kept -fixed"
 }
 
-squid_preexisting=1
-
-# conflicting packages
-check_conflicts() {
-    local role="$1"; shift
-    local found=()
-    for dep_pkg in "$@"; do
-        if dpkg-query -W -f='${Status}' "$dep_pkg" 2>/dev/null | grep -q "ok installed"; then
-            found+=("$dep_pkg")
-        fi
-    done
-    if [ "${#found[@]}" -gt 0 ]; then
-        for dep_pkg in "${found[@]}"; do
-            warn "conflicting $role: $dep_pkg -alert"
-        done
-        abort "remove them with apt purge -abort"
-    fi
-}
-
-# port in use
-check_port() {
-    local proto="$1" port="$2" role="$3" port_listeners
-    if ! port_listeners=$(python3 - "${proto,,}" "$port" <<'PY'
-import subprocess
-import sys
-
-try:
-    result = subprocess.run(
-        ["ss", "-lnH", f"--{sys.argv[1]}", f"sport = :{sys.argv[2]}"],
-        capture_output=True,
-        text=True,
-    )
-except OSError:
-    sys.exit(1)
-if result.returncode != 0 or result.stderr.strip():
-    sys.exit(1)
-sys.stdout.write(result.stdout)
-PY
-    ); then
-        err "[1/2] cannot check ${proto^^} port $port"
-        abort "[2/2] fix the ss query before installing -abort"
-    fi
-    if [ -n "$port_listeners" ]; then
-        err "[1/2] ${proto^^} port $port in use by another $role"
-        abort "[2/2] stop that service before installing -abort"
-    fi
-}
-
-# check ipv4 interfaces
-list_ifaces() {
-    ip -br link show 2>/dev/null | awk '$1 != "lo" {sub(/@.*/, "", $1); printf "%s %s\n", $1, ($2 == "UP") ? "UP" : "DOWN"}'
-}
-
-list_ipv4_ifaces() {
-    local iface state
-    while read -r iface state; do
-        [ "$state" = UP ] || continue
-        if ip -4 -o addr show dev "$iface" scope global 2>/dev/null \
-            | awk '$4 != "" {found=1} END {exit !found}'; then
-            printf '%s\n' "$iface"
-        fi
-    done < <(list_ifaces)
-}
-
-check_ipv4_interfaces() {
-    local max_attempts=24 attempt=1
-
-    while (( attempt <= max_attempts )); do
-        if [ -n "$(list_ipv4_ifaces)" ]; then
+install_php_hardening() (
+    local conf_dir="${1%/*}/conf.d" target staged
+    [ -d "$conf_dir" ] || return 1
+    target="$conf_dir/99-project-php-hardening.ini"
+    staged=$(mktemp -- "$target.XXXXXXXX") || return 1
+    trap 'rm -f -- "$staged"' EXIT
+    cat > "$staged" <<'PHP_HARDENING' || return 1
+expose_php = Off
+display_errors = Off
+display_startup_errors = Off
+log_errors = On
+allow_url_include = Off
+enable_dl = Off
+session.use_strict_mode = 1
+session.use_only_cookies = 1
+session.cookie_httponly = 1
+session.upload_progress.enabled = 0
+file_uploads = Off
+upload_max_filesize = 2M
+post_max_size = 8M
+max_file_uploads = 20
+PHP_HARDENING
+    [ ! -L "$target" ] || return 1
+    if [ -e "$target" ]; then
+        [ -f "$target" ] || return 1
+        if cmp -s -- "$staged" "$target" && [ "$(stat -c %a -- "$target")" = 644 ]; then
             return 0
         fi
-        if (( attempt == 1 )); then
-            log "INFO: waiting for an interface with IPv4..."
-        fi
-        attempt=$((attempt + 1))
-        sleep 5
-    done
-
-    log "ERROR: no interface with IPv4 -abort"
-    exit 1
-}
-
-# check internet
-check_internet() {
-    local max_attempts=24 attempt=1
-
-    while (( attempt <= max_attempts )); do
-        if getent hosts www.google.com >/dev/null 2>&1; then
-            return 0
-        fi
-        if (( attempt == 1 )); then
-            log "INFO: waiting for internet..."
-        fi
-        attempt=$((attempt + 1))
-        sleep 5
-    done
-
-    log "ERROR: no internet connection -abort"
-    exit 1
-}
-
-check_static_lan() {
-    case "$(lan_ipv4_condition "$1" "$2")" in
-        static) return 0 ;;
-        dynamic) log "ERROR: [1/2] LAN $1: $2 uses DHCP" ;;
-        *) log "ERROR: [1/2] LAN $1: cannot verify IPv4 $2" ;;
-    esac
-    log "ERROR: [2/2] configure a static LAN IPv4 -abort"
-    exit 1
-}
-
-# ------------------------------------------------------------------------------
-# VARIABLES
-# ------------------------------------------------------------------------------
-
-proxymon_env="/etc/proxymon/proxymon.env"
-
-# validation - one variable per thing validated; use directly with =~
-UH_CIDR='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])/(3[0-2]|[12][0-9]|[0-9])$'
-UH_DNS='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])(,(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9]))*$'
-UH_UINT='^(0|[1-9][0-9]*)$'
-UH_SINT='^(0|-?[1-9][0-9]*)$'
-UH_MAX=9223372036854775807
-UH_MIN=-9223372036854775808
-
-# ------------------------------------------------------------------------------
-# FUNCTIONS
-# ------------------------------------------------------------------------------
+        [ -f "$target.bak" ] || cp -p -- "$target" "$target.bak" || return 1
+    fi
+    chmod 0644 -- "$staged" && mv -fT -- "$staged" "$target"
+)
 
 # UPDATE CHECKS
 update_error() {
@@ -755,7 +755,7 @@ update_apply() {
         owner="${update_files[i+3]}"
         if [[ "$mode" == d* ]]; then
             install -d -m "${mode#d}" -o "${owner%:*}" -g "${owner#*:}" -- "$target" \
-                || update_error "cannot prepare directory: $target"
+                || update_error "cannot prepare directory: $(basename "$target")"
             continue
         fi
         if [ -z "$source" ]; then
@@ -976,7 +976,12 @@ check_apache_config() {
     local failure_message="cannot check Apache and PHP settings"
     if command -v php >/dev/null 2>&1; then
         failure_message="cannot read the PHP version"
-        php_version=$(php -r "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;" 2>/dev/null) || { report_failure; exit 1; }
+        # First line of php -v: "PHP 8.3.6 (cli) ..."; keep major.minor
+        php_version=$(php -v 2>/dev/null) || { report_failure; exit 1; }
+        php_version="${php_version%%$'\n'*}"
+        php_version="${php_version#PHP }"
+        php_version="${php_version%%-*}"
+        php_version=$(cut -d. -f1-2 <<< "${php_version%% *}")
     else
         abort "php not installed -abort"
     fi
@@ -1558,7 +1563,7 @@ apply_setup_lan() (
         abort "requested IPv4 is active on another interface -abort"
     fi
 
-    temp=$(mktemp -d /tmp/pydhcp-lan.XXXXXXXX) || abort "cannot stage LAN configuration -abort"
+    temp=$(mktemp -d /tmp/proxymon-lan.XXXXXXXX) || abort "cannot stage LAN configuration -abort"
     restore_setup_lan() {
         local status=$? target attempt restore_ok=true
         trap - EXIT
@@ -1817,6 +1822,8 @@ read_lan_ipv4() {
 create_proxymon_env() {
     local failure_message="cannot create proxymon.env"
     local env_file="/etc/proxymon/proxymon.env"
+    local env_key bw_day bw_week bw_month hotspot_dir hotspot_enabled
+    local update_realname_flag lan_range report_glob
     failure_message="cannot create proxymon"
     mkdir -p /etc/proxymon
 
@@ -1856,24 +1863,30 @@ create_proxymon_env() {
     local unattended=false
     [ -n "${PROXYMON_LAN:-}" ] && unattended=true
 
-    local -a lan_network_values
-    mapfile -t lan_network_values < <(python3 -c '
-import ipaddress, sys
-network = ipaddress.IPv4Interface(sys.argv[1]).network
-octets = str(network.network_address).split(".")
-fixed = network.prefixlen // 8
-print(network)
-print(".".join(octets[:fixed] + ["*"] * (4 - fixed)))
-' "$lan_cidr_answer")
-    [ "${#lan_network_values[@]}" -eq 2 ] || abort "cannot calculate LAN network -abort"
-    lan_range="${lan_network_values[0]}"
-    report_glob="${lan_network_values[1]}"
+    # Network address and report glob: 192.168.1.10/24 gives 192.168.1.0/24
+    # and 192.168.1.*; each whole octet of the prefix stays, the rest is *
+    local lan_prefix lan_address lan_mask octet_index
+    local -a lan_octets
+    [[ "$lan_cidr_answer" =~ $UH_CIDR ]] || abort "cannot calculate LAN network -abort"
+    lan_prefix="${lan_cidr_answer#*/}"
+    IFS=. read -r -a lan_octets <<< "${lan_cidr_answer%/*}"
+    lan_mask=$(( (0xFFFFFFFF << (32 - lan_prefix)) & 0xFFFFFFFF ))
+    lan_address=$(( ((lan_octets[0] << 24) | (lan_octets[1] << 16)
+        | (lan_octets[2] << 8) | lan_octets[3]) & lan_mask ))
+    lan_octets=( $((lan_address >> 24 & 255)) $((lan_address >> 16 & 255))
+        $((lan_address >> 8 & 255)) $((lan_address & 255)) )
+    lan_range="${lan_octets[0]}.${lan_octets[1]}.${lan_octets[2]}.${lan_octets[3]}/$lan_prefix"
+    report_glob=""
+    for octet_index in 0 1 2 3; do
+        (( octet_index < lan_prefix / 8 )) || lan_octets[octet_index]='*'
+        report_glob+="${report_glob:+.}${lan_octets[octet_index]}"
+    done
     info "LAN interface: $lan_answer ($lan_cidr_answer)"
 
     # Bandwidth limits: a number and an uppercase K, M, G or T (e.g. 500M, 1G, 1.5G)
     read_bandwidth() {
         local prompt_text="$1" default_value="$2" user_answer
-        local check_bash_range="${3:-false}" quota_bytes
+        local quota_bytes
         if [ "$unattended" = true ]; then
             echo "$default_value"
             return
@@ -1884,9 +1897,8 @@ print(".".join(octets[:fixed] + ["*"] * (4 - fixed)))
             user_answer=${user_answer:-$default_value}
             if [[ "$user_answer" =~ ^[0-9]+([.,][0-9]+)?[KMGT]$ ]] \
                 && quota_bytes=$(LC_ALL=C numfmt --from=iec "${user_answer/,/.}" 2>/dev/null); then
-                if [ "$check_bash_range" = true ] \
-                    && ! uh_fits "$quota_bytes"; then
-                    info "daily quota exceeds Bash integer range -retry" >&2
+                if ! uh_fits "$quota_bytes"; then
+                    info "quota exceeds Bash integer range -retry" >&2
                     continue
                 fi
                 echo "$user_answer"
@@ -1896,7 +1908,7 @@ print(".".join(octets[:fixed] + ["*"] * (4 - fixed)))
         done
     }
     failure_message="cannot read the daily bandwidth limit"
-    bw_day=$(read_bandwidth "Max bandwidth per day (default: 1G): " "1G" true) || { report_failure; exit 1; }
+    bw_day=$(read_bandwidth "Max bandwidth per day (default: 1G): " "1G") || { report_failure; exit 1; }
     failure_message="cannot read the weekly bandwidth limit"
     bw_week=$(read_bandwidth "Max bandwidth per week (default: 5G): " "5G") || { report_failure; exit 1; }
     failure_message="cannot read the monthly bandwidth limit"
@@ -1969,7 +1981,8 @@ print(".".join(octets[:fixed] + ["*"] * (4 - fixed)))
 # /etc/proxymon/proxymon.env
 # =============================================================================
 # Generated by pmsetup.sh on $(date '+%Y-%m-%d %H:%M:%S')
-# Edit manually if needed. Re-run pmsetup.sh --install to regenerate.
+# Edit manually if needed. To regenerate it: pmsetup.sh --uninstall,
+# answer y to remove /etc/proxymon/, then pmsetup.sh --install.
 
 # General
 WEB_ROOT=${WEB_ROOT}
@@ -2276,7 +2289,9 @@ confirm_install_replacements() {
 
 do_install() {
     check_requirements install
-    local failure_message
+    local failure_message active_sites apache_mod header_name header_value
+    local env_file_path env_owner env_perms env_group_digit env_other_digit
+    local -a squid_logs
     confirm_install_replacements
     if "$lan_change_requested"; then
         apply_setup_lan "$lan_answer" "$lan_original_cidr" "$lan_cidr_answer" || exit 1
@@ -2580,7 +2595,7 @@ EOF
             || abort "cannot prepare Squidmon settings -abort"
     fi
 
-    # acl/ is pruned: its permissions belong to the ACL block, per rules.md 14
+    # acl/ is pruned: its permissions belong to the ACL block
     find "$CONFIG_DIR/bandata" "$CONFIG_DIR/tools" -path "$ACL_BANDATA_PATH" \
         -prune -o -type d -exec chmod 755 {} +
     find "$CONFIG_DIR/bandata" "$CONFIG_DIR/tools" -path "$ACL_BANDATA_PATH" \
@@ -2753,7 +2768,7 @@ do_update() {
     configure_locations
     [ -d "$WEB_ROOT" ] || abort "proxymon is not installed -abort"
     [ -f /etc/apache2/ports.conf ] && [ ! -L /etc/apache2/ports.conf ] \
-        || update_error "required destination missing or invalid: /etc/apache2/ports.conf"
+        || update_error "ports.conf missing or invalid"
     update_reset /etc/cron.d/proxymon
     # Wait for a running watchdog before copying files
     update_jobs+=(/etc/scr/serviceswatch.sh)
@@ -2791,7 +2806,7 @@ do_update() {
         [ -f "$SQUIDMON_CONFIG" ] || update_error "source is not a file: config"
         if [ -f "$CONFIG_DIR/squidmon/config" ] && [ ! -L "$CONFIG_DIR/squidmon/config" ]; then
             cmp -s -- "$SQUIDMON_CONFIG" "$CONFIG_DIR/squidmon/config" \
-                || update_error "Squidmon settings differ at the migration destination"
+                || update_error "squidmon config: old and new copies differ"
         fi
         update_target "$SQUIDMON_CONFIG"
         update_target "$proxymon_env"
@@ -2840,7 +2855,8 @@ do_update() {
 # ------------------------------------------------------------------------------
 
 do_uninstall() {
-    local failure_message
+    local failure_message chain_pair base_chain target_chain rule_num
+    local bandata_chain remaining_sites
     failure_message="cannot read the uninstall confirmation"
     read -p "Are you sure you want to uninstall? (y/n): " -r
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
@@ -2975,13 +2991,14 @@ do_uninstall() {
     rm -f /var/log/apache2/{warning_access,warning_error,proxymon_access,proxymon_error}.log*
     info "Proxymon log files removed"
 
-    failure_message="cannot remove bandata.log*"
-    rm -f /etc/logrotate.d/proxymon && info "Removed /etc/logrotate.d/proxymon"
-    rm -f -- /var/log/proxymon.log /var/log/proxymon.log.* && info "Proxymon project log removed"
-    rm -f /etc/logrotate.d/bandata /var/log/bandata.log* && {
-        info "Removed /etc/logrotate.d/bandata"
-        info "Bandata log files removed"
-    }
+    failure_message="cannot remove log files and logrotate rules"
+    rm -f /etc/logrotate.d/proxymon
+    info "Removed /etc/logrotate.d/proxymon"
+    rm -f -- /var/log/proxymon.log /var/log/proxymon.log.*
+    info "Proxymon project log removed"
+    rm -f /etc/logrotate.d/bandata /var/log/bandata.log*
+    info "Removed /etc/logrotate.d/bandata"
+    info "Bandata log files removed"
 
     systemctl restart cron || abort "cannot restart cron -abort"
     systemctl daemon-reload || abort "cannot reload systemd configuration -abort"
@@ -3005,7 +3022,7 @@ do_uninstall() {
 
 # Interactive menu shown when the script runs without arguments
 show_menu() {
-    local failure_message="cannot read the installer menu choice"
+    local failure_message="cannot read the installer menu choice" menu_option
     while true; do
         echo ""
         echo "==== Proxymon Installation Menu ===="
@@ -3070,5 +3087,9 @@ case "${1:-}" in
         exit 1
         ;;
 esac
+
+# ------------------------------------------------------------------------------
+# END
+# ------------------------------------------------------------------------------
 
 log "INFO: pmsetup done"

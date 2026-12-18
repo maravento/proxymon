@@ -11,7 +11,7 @@ FILE: squidreports/tpl/metro_tpl/graph.html
 
      <head>
         <meta charset="utf-8" />
-        <title>Navigation Report</title>
+        <title>##MSG_TPL_NAV_REPORT##</title>
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta content="width=device-width, initial-scale=1" name="viewport" />
         <!-- BEGIN GLOBAL MANDATORY STYLES -->
@@ -160,13 +160,13 @@ FILE: squidreports/tpl/metro_tpl/graph.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-tasks"></i> Usage Graph</b></div>
+                                                            <b><i class="fa fa-tasks"></i> ##MSG_TPL_USAGE_GRAPH##</b></div>
                                                        
                                                     </div>
                                                     <div class="portlet-body">
                                                         <tr>
            <td> 
-	        <img src="##GRAPHICSURL##" border="0" title="Graphics" usemap="#bars">
+	        <img src="##GRAPHICSURL##" border="0" title="##MSG_TPL_GRAPHICS##" usemap="#bars">
 		<map name="bars">
 <!-- [[ imagemap start-->		
   		    <area href="##MAPURL##" shape="rect" coords="##MAPCOORD##">
@@ -178,7 +178,7 @@ FILE: squidreports/tpl/metro_tpl/graph.html
 <!-- HIDE warning start -->
 <hr>
   <div class="alert alert-danger">
-  <font size="+2">Warning,</font> It is recommended to change the variable: $##VARNAME##=##VARVALUE##*(1024*1024*1024);</div>
+  <font size="+2">##MSG_TPL_WARNING##,</font> It is recommended to change the variable: $##VARNAME##=##VARVALUE##*(1024*1024*1024);</div>
 <!-- HIDE warning end -->
          <div class="col-md-2"></div>                                           </div>
                                                 </div>
@@ -224,8 +224,8 @@ FILE: squidreports/tpl/metro_tpl/graph.html
                                                             <h1></h1>
                                                             </div>
                                                             <div class="modal-footer">
-                                                                <button type="button" data-dismiss="modal" class="btn btn-outline dark">Cancel</button>
-                                                                <button type="button" data-dismiss="modal" class="btn green">Continue Task</button>
+                                                                <button type="button" data-dismiss="modal" class="btn btn-outline dark">##MSG_TPL_CANCEL##</button>
+                                                                <button type="button" data-dismiss="modal" class="btn green">##MSG_TPL_CONTINUE_TASK##</button>
                                                             </div>
                                                         </div>
                                                        

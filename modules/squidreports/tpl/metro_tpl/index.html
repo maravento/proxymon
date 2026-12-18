@@ -10,7 +10,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
 
      <head>
         <meta charset="utf-8" />
-        <title>Navigation Report</title>
+        <title>##MSG_TPL_NAV_REPORT##</title>
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta content="width=device-width, initial-scale=1" name="viewport" />
         <!-- BEGIN GLOBAL MANDATORY STYLES -->
@@ -125,7 +125,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-calendar"></i>  Calendar</b></div>
+                                                            <b><i class="fa fa-calendar"></i>  ##MSG_TPL_CALENDAR##</b></div>
                                                         <div class="tools">
                                                             <a href="javascript:;" class="collapse"> </a>
                                                         </div>
@@ -134,7 +134,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                             <table class="table table-bordered">
                                                                 <tbody>
                                                                     <tr>
-                                                                        <td class="text-center font-blue-steel" colspan="12" align="center"><b>Change Date</b></td>
+                                                                        <td class="text-center font-blue-steel" colspan="12" align="center"><b>##MSG_TPL_CHANGE_DATE##</b></td>
                                                                     </tr>
 																	<!-- VARIABLE yearselected class="bg-default bg-font-default" -->
                                                                     <tr>
@@ -162,7 +162,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                 <div class="portlet box blue ranking-box">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-line-chart"></i>  Ranking</b> <a href="##ANALYTICS##" class="btn btn-xs btn-default">Analyze</a></div>
+                                                            <b><i class="fa fa-line-chart"></i>  ##MSG_TPL_RANKING##</b> <a href="##ANALYTICS##" class="btn btn-xs btn-default">##MSG_TPL_ANALYZE##</a></div>
                                                         <div class="tools">
                                                             <a href="javascript:;" class="collapse"> </a>
                                                         </div>
@@ -174,29 +174,29 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                                         <td class="text-center"><b>##MSG_TOP_SITES##</b></td>
                                                                         <td class="text-center"><b>##MSG_TOTAL##</b></td>
                                                                         <td class="text-center"><b>##MSG_GROUP##</b></td>
-                                                                        <td class="text-center"><b>Detail</b></td>
+                                                                        <td class="text-center"><b>##MSG_TPL_DETAIL##</b></td>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
                                                                     <tr align="center" valign="middle">
-                                                                        <td style="text-align: center;"><a href="##TOP_YEAR_L##" class="tooltips" data-original-title="Most visited in the Year">##TOP_YEAR_B##</a></td>
-                                                                        <td style="text-align: center;"><a href="##TOTAL_YEAR_L##" class="tooltips" data-original-title="Users in the Year">##TOTAL_YEAR_B##</a></td>
-                                                                        <td style="text-align: center;"><a href="##GROUP_YEAR_L##" class="tooltips" data-original-title="Groups in the Year">##GROUP_YEAR_B##</a></td>
+                                                                        <td style="text-align: center;"><a href="##TOP_YEAR_L##" class="tooltips" data-original-title="##MSG_TPL_MOST_VISITED_YEAR##">##TOP_YEAR_B##</a></td>
+                                                                        <td style="text-align: center;"><a href="##TOTAL_YEAR_L##" class="tooltips" data-original-title="##MSG_TPL_USERS_YEAR##">##TOTAL_YEAR_B##</a></td>
+                                                                        <td style="text-align: center;"><a href="##GROUP_YEAR_L##" class="tooltips" data-original-title="##MSG_TPL_GROUPS_YEAR##">##GROUP_YEAR_B##</a></td>
                                                                         <td style="text-align: center;"><a href="##DETAILED_YEAR##">##MSG_YEAR##</a></td>
                                                                     </tr>
                                                                     <!-- HIDE monthtop start -->
                                                                     <tr align="center" valign="middle">
-                                                                        <td style="text-align: center;"><a href="##TOP_MONTH_L##" class="tooltips" data-original-title="Most visited in the Month">##TOP_MONTH_B##</a></td>
-                                                                        <td style="text-align: center;"><a href="##TOTAL_MONTH_L##" class="tooltips" data-original-title="Users in the Month">##TOTAL_MONTH_B##</a> | <a href="##MONTH_GRAPH_L##" class="tooltips" data-original-title="Graph of the Month"><i class="fa fa-bar-chart"></i></a></td>
-                                                                        <td style="text-align: center;"><a href="##GROUP_MONTH_L##" class="tooltips" data-original-title="Groups in the Month">##GROUP_MONTH_B##</a></td>
+                                                                        <td style="text-align: center;"><a href="##TOP_MONTH_L##" class="tooltips" data-original-title="##MSG_TPL_MOST_VISITED_MONTH##">##TOP_MONTH_B##</a></td>
+                                                                        <td style="text-align: center;"><a href="##TOTAL_MONTH_L##" class="tooltips" data-original-title="##MSG_TPL_USERS_MONTH##">##TOTAL_MONTH_B##</a> | <a href="##MONTH_GRAPH_L##" class="tooltips" data-original-title="##MSG_TPL_GRAPH_MONTH##"><i class="fa fa-bar-chart"></i></a></td>
+                                                                        <td style="text-align: center;"><a href="##GROUP_MONTH_L##" class="tooltips" data-original-title="##MSG_TPL_GROUPS_MONTH##">##GROUP_MONTH_B##</a></td>
                                                                         <td style="text-align: center;"><a href="##DETAILED_MONTH##">##MSG_MONTH##</a></td>
                                                                     </tr>
                                                                     <!-- HIDE monthtop end -->
                                                                     <tr align="center" valign="middle">
-                                                                        <td style="text-align:center"><a href="##TOP_WEEK##">WEEK</a></td>
-                                                                        <td style="text-align:center"><a href="##TOTAL_WEEK##">WEEK</a></td>
-                                                                        <td style="text-align:center"><a href="##GROUP_WEEK##">WEEK</a></td>
-                                                                        <td style="text-align:center"><a href="##DETAILED_WEEK##">WEEK</a></td>
+                                                                        <td style="text-align:center"><a href="##TOP_WEEK##">##MSG_TPL_WEEK##</a></td>
+                                                                        <td style="text-align:center"><a href="##TOTAL_WEEK##">##MSG_TPL_WEEK##</a></td>
+                                                                        <td style="text-align:center"><a href="##GROUP_WEEK##">##MSG_TPL_WEEK##</a></td>
+                                                                        <td style="text-align:center"><a href="##DETAILED_WEEK##">##MSG_TPL_WEEK##</a></td>
                                                                     </tr>
                                                                 </tbody>
                                                             </table>
@@ -213,18 +213,18 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-tasks"></i> General Statistics</b></div>
+                                                            <b><i class="fa fa-tasks"></i> ##MSG_TPL_GENERAL_STATS##</b></div>
                                                         <div class="actions">
                                                             <div class="btn-group">
                                                                 <a class="btn red btn-circle" href="javascript:;" data-toggle="dropdown">
                                                                     <i class="fa fa-share"></i>
-                                                                    <span class="hidden-xs"> Tools</span>
+                                                                    <span class="hidden-xs"> ##MSG_TPL_TOOLS##</span>
                                                                     <i class="fa fa-angle-down"></i>
                                                                 </a>
                                                                 <ul class="dropdown-menu pull-right" id="sample_3_tools">
                                                                     <li>
                                                                         <a href="javascript:;" data-action="0" class="tool-action">
-                                                                            <i class="icon-check"></i> Copy</a>
+                                                                            <i class="icon-check"></i> ##MSG_TPL_COPY##</a>
                                                                     </li>
                                                                     <li>
                                                                         <a href="javascript:;" data-action="1" class="tool-action">
@@ -238,7 +238,6 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                                         <a href="javascript:;" data-action="3" class="tool-action">
                                                                             <i class="icon-cloud-upload"></i> CSV</a>
                                                                     </li>
-                                                                </li>
                                                                 </ul>
                                                             </div>
                                                         </div>
@@ -247,9 +246,9 @@ FILE: squidreports/tpl/metro_tpl/index.html
                                                         <!-- BEGIN SEARCH BOX -->
                                                         <div style="margin-bottom: 15px; padding: 0 15px;">
                                                             <form method="get" action="globalsearch.cgi" class="form-inline">
-                                                                <span style="margin-right: 10px;">Search:</span>
+                                                                <span style="margin-right: 10px;">##MSG_TPL_SEARCH##:</span>
                                                                 <input type="text" name="query" class="form-control" placeholder="tiktok" value="">
-                                                                <button type="submit" class="btn btn-primary" style="margin-left: 10px;"><i class="fa fa-search"></i> SEARCH</button>
+                                                                <button type="submit" class="btn btn-primary" style="margin-left: 10px;"><i class="fa fa-search"></i> ##MSG_TPL_SEARCH_BUTTON##</button>
                                                             </form>
                                                         </div>
                                                         <!-- END SEARCH BOX -->
@@ -267,7 +266,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
 																		<!-- HIDE oversize end -->
 																		<td><b>##MSG_BYTES##</b></td>
 																		<td><b>##MSG_AVERAGE##</b></td>
-																		<td><b>##MSG_HIT%##</b></td><td><b>Detail</b></td>
+																		<td><b>##MSG_HIT%##</b></td><td><b>##MSG_TPL_DETAIL##</b></td>
 																	</tr>
                                                                 </thead>
                                                                 <tbody>
@@ -283,7 +282,7 @@ FILE: squidreports/tpl/metro_tpl/index.html
 																			<!-- HIDE oversize end-->
 																			<td class="text-right">##DAYBYTES##</td>
 																			<td class="text-right">##DAYAVERAGE##</td>
-																			<td class="text-right">##DAYCACHEHIT##%</td><td class="text-center"><a class="btn btn-xs blue" href="##DETAILED_DAY##">View</a></td>
+																			<td class="text-right">##DAYCACHEHIT##%</td><td class="text-center"><a class="btn btn-xs blue" href="##DETAILED_DAY##">##MSG_TPL_VIEW##</a></td>
 																		</tr>
 																		<!-- ]] day end-->          
 																</tbody>
@@ -339,8 +338,8 @@ FILE: squidreports/tpl/metro_tpl/index.html
             <h1></h1>
             </div>
             <div class="modal-footer">
-                <button type="button" data-dismiss="modal" class="btn btn-outline dark">Cancel</button>
-                <button type="button" data-dismiss="modal" class="btn green">Continue</button>
+                <button type="button" data-dismiss="modal" class="btn btn-outline dark">##MSG_TPL_CANCEL##</button>
+                <button type="button" data-dismiss="modal" class="btn green">##MSG_TPL_CONTINUE##</button>
             </div>
         </div>
         <!-- END QUICK NAV -->

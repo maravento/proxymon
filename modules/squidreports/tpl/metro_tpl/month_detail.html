@@ -11,7 +11,7 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
 
      <head>
         <meta charset="utf-8" />
-        <title>Navigation Report</title>
+        <title>##MSG_TPL_NAV_REPORT##</title>
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta content="width=device-width, initial-scale=1" name="viewport" />
         <!-- BEGIN GLOBAL MANDATORY STYLES -->
@@ -161,18 +161,18 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-tasks"></i> General Summary</b></div>
+                                                            <b><i class="fa fa-tasks"></i> ##MSG_TPL_GENERAL_SUMMARY##</b></div>
                                                         <div class="actions">
                                                             <div class="btn-group">
                                                                 <a class="btn red btn-circle" href="javascript:;" data-toggle="dropdown">
                                                                     <i class="fa fa-share"></i>
-                                                                    <span class="hidden-xs"> Tools</span>
+                                                                    <span class="hidden-xs"> ##MSG_TPL_TOOLS##</span>
                                                                     <i class="fa fa-angle-down"></i>
                                                                 </a>
                                                                 <ul class="dropdown-menu pull-right" id="metro_tpl_3_tools">
                                                                     <li>
                                                                         <a href="javascript:;" data-action="0" class="tool-action">
-                                                                            <i class="icon-check"></i> Copy</a>
+                                                                            <i class="icon-check"></i> ##MSG_TPL_COPY##</a>
                                                                     </li>
                                                                     <li>
                                                                         <a href="javascript:;" data-action="1" class="tool-action">
@@ -186,7 +186,6 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
                                                                         <a href="javascript:;" data-action="3" class="tool-action">
                                                                             <i class="icon-cloud-upload"></i> CSV</a>
                                                                     </li>
-                                                                </li>
                                                                 </ul>
                                                             </div>
                                                         </div>
@@ -202,14 +201,14 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
                   <td style="text-align: center;"><b>##MSG_TIME_REPORT##</b></td>
 <!-- HIDE timereport end-->
 <!-- HIDE graphreport start-->
-                  <td style="text-align: center;"><b>Graph</b></td>
+                  <td style="text-align: center;"><b>##MSG_TPL_GRAPH##</b></td>
 <!-- HIDE graphreport end-->
 <!-- HIDE monthreport start-->
                   <td style="text-align: center;"><b>##MSG_MONTH##</b></td>
 <!-- HIDE monthreport end-->
                   <td style="text-align: center;"><b>##MSG_USER##</b></td>
 <!-- HIDE realname start-->
-                  <td style="text-align: center;"><b>Real Name</b></td>
+                  <td style="text-align: center;"><b>##MSG_TPL_REAL_NAME##</b></td>
 <!-- HIDE realname end-->
                   <td style="text-align: center;"><b>##MSG_CONNECT##</b></td>
                   <td style="text-align: center;"><b>##MSG_BYTES##</b></td>
@@ -226,13 +225,13 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
                 <tr >
                   <td border="0" align="right">##USERNUM##</td>
 <!-- HIDE timereport start-->
-                  <td style="text-align: center;"><A HREF="##TIMEURL_L##" style="font-size: 16px" class="tooltips" data-original-title="Hourly Report"><i class="glyphicon glyphicon-time"></i></A></td>
+                  <td style="text-align: center;"><A HREF="##TIMEURL_L##" style="font-size: 16px" class="tooltips" data-original-title="##MSG_TPL_HOURLY_REPORT##"><i class="glyphicon glyphicon-time"></i></A></td>
 <!-- HIDE timereport end-->
 <!-- HIDE graphreport start-->
-					<td style="text-align: center;"><A HREF="##GRAPHURL_L##" style="font-size: 16px" class="tooltips" data-original-title="Graph Report"><i class="glyphicon glyphicon-stats"></i></A></td>
+					<td style="text-align: center;"><A HREF="##GRAPHURL_L##" style="font-size: 16px" class="tooltips" data-original-title="##MSG_TPL_GRAPH_REPORT##"><i class="glyphicon glyphicon-stats"></i></A></td>
 <!-- HIDE graphreport end-->
 <!-- HIDE monthreport start-->
-                  <td style="text-align: center;"><A HREF="##USERMONTHURL_L##" style="font-size: 16px" class="tooltips" data-original-title="Monthly Report"><i class="fa fa-medium"></i></A></td>
+                  <td style="text-align: center;"><A HREF="##USERMONTHURL_L##" style="font-size: 16px" class="tooltips" data-original-title="##MSG_TPL_MONTHLY_REPORT##"><i class="fa fa-medium"></i></A></td>
 <!-- HIDE monthreport end-->
                   <td style="text-align: left;"><A HREF="##USERURL_L##">##USERURL_B##</A></td>
 <!-- HIDE realname start-->
@@ -290,8 +289,8 @@ FILE: squidreports/tpl/metro_tpl/month_detail.html
                                                             <h1></h1>
                                                             </div>
                                                             <div class="modal-footer">
-                                                                <button type="button" data-dismiss="modal" class="btn btn-outline dark">Cancel</button>
-                                                                <button type="button" data-dismiss="modal" class="btn green">Continue Task</button>
+                                                                <button type="button" data-dismiss="modal" class="btn btn-outline dark">##MSG_TPL_CANCEL##</button>
+                                                                <button type="button" data-dismiss="modal" class="btn green">##MSG_TPL_CONTINUE_TASK##</button>
                                                             </div>
                                                         </div>
                                                        

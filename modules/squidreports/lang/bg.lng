@@ -4,7 +4,6 @@
 #Translator: IVO GELOV <ivo_gelov (@) abv.bg>
 #Date      : 07 Seo 2005
 #Lang      : bulgarian
-MSG_CODEPAGE=windows-1251
 MSG_HEADER=Отчет за потреблението на Интернет. Squid прокси.
 MSG_ACCESSED_SITE=Посетени сайтове
 MSG_AVERAGE=Усреднено
@@ -33,7 +32,6 @@ MSG_TIME_REPORT=Време
 MSG_TIME_LINK=[T]
 MSG_URL=URL
 MSG_USER=Потребител
-MSG_USER_WHO_USE_SITE=Потребители, посетили сайта
 MSG_UPDATE=Обновено
 MSG_USERS=Полтребители
 MSG_WHO=кой именно

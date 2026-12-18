@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidreports - index
 # FILE: squidreports/index.cgi
-# index.cgi
 #
 # Squidreports is a reimplementation of LightSquid, modified by maravento in 2026.
 # Original work: LightSquid Project (c) 2004-2005 Sergey Erokhin aka ESL

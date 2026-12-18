@@ -1,6 +1,6 @@
+#!/usr/bin/perl
 # Squidreports - check tpl lng
 # FILE: squidreports/lang/check_tpl_lng.pl
-#/bin/perl
 
 $lang=lc $ARGV[0];
 $lang =~ s/\.lng//i;

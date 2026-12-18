@@ -9,7 +9,7 @@
  *   ?lines=N        Number of lines from end of file (default 500, max 5000)
  *   ?since=OFFSET   Byte offset to read only new lines (for polling)
  *   ?info=1         Returns only file size (for polling check)
- *   ?grep=TERM      Full-file grep search (bypasses line limit)
+ *   ?grep=TERM      Grep in access.log and .1 (last 5000 matches)
  */
 
 header('Content-Type: application/json');
@@ -130,17 +130,26 @@ if (isset($_GET['grep']) && $_GET['grep'] !== '') {
         $log = escapeshellarg(LOG_FILE . '.1') . ' ' . $log;
     }
     $max_matches = 5000;
-    $search_command = "timeout 20 grep -Fah -e $escaped $log 2>/dev/null | tail -n $max_matches";
-    $search_command .= '; search_status=("${PIPESTATUS[@]}");'
-        . ' if [ "${search_status[1]}" -ne 0 ]; then exit 200; fi;'
-        . ' exit "${search_status[0]}"';
+    $handle = popen("timeout 20 grep -Fah -e $escaped $log 2>/dev/null", 'r');
+    if (!$handle) {
+        err('Cannot search the log: grep could not start.', 500);
+    }
+    // Ring buffer: keeps only the latest $max_matches lines, like tail -n
+    $ring = [];
+    $seen = 0;
+    while (($line = fgets($handle)) !== false) {
+        $ring[$seen % $max_matches] = rtrim($line);
+        $seen++;
+    }
+    $search_status = pclose($handle);
     $output_lines = [];
-    exec('bash -c ' . escapeshellarg($search_command), $output_lines, $search_status);
+    $first = $seen > $max_matches ? $seen - $max_matches : 0;
+    for ($i = $first; $i < $seen; $i++) {
+        $output_lines[] = $ring[$i % $max_matches];
+    }
+    unset($ring);
     if ($search_status === 124) {
         err('Search exceeded the 20-second limit. No results returned.', 504);
-    }
-    if ($search_status === 200) {
-        err('Cannot retain the latest search matches: tail failed.', 500);
     }
     if ($search_status > 1) {
         err('Cannot search the log: grep/timeout exit ' . $search_status . '.', 500);
@@ -173,6 +182,7 @@ if (isset($_GET['grep']) && $_GET['grep'] !== '') {
         'log_file'   => LOG_FILE,
         'total_rows' => count($rows),
         'grep'       => true,
+        'truncated'  => count($output_lines) >= $max_matches,
     ], JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }

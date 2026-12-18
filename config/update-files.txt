@@ -184,6 +184,7 @@ squidreports/dataTables.bootstrap.min.css
 squidreports/day_detail.cgi
 squidreports/denied.cgi
 squidreports/detailed.cgi
+squidreports/domain-suffixes-build.py
 squidreports/domain-suffixes-update.sh
 squidreports/globalsearch.cgi
 squidreports/graph.cgi

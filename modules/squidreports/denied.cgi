@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidreports - denied
 # FILE: squidreports/denied.cgi
-# denied.cgi
 #
 # Squidreports is a reimplementation of LightSquid, modified by maravento in 2026.
 # Original work: LightSquid Project (c) 2004-2005 Sergey Erokhin aka ESL
@@ -41,8 +40,8 @@ InitTPL("denied", scalar $co->param('tpl'));
 
 $workperiod=" $day $MonthName[$month] $year";
 
-# .denied only exists on days that had denied requests, an empty table is
-# the correct answer for a day where nothing was blocked
+# A day where nothing was blocked has an empty .denied, and an empty table is
+# the correct answer for it
 $N=0;
 
 if (open FF,"<".StatisticsFile("$year$month$day", ".denied")) {

@@ -78,7 +78,7 @@ private $fp;
 	
 	function showError(){
 		$text='<h1>SqStat error</h1>'.
-		'<h2 style="color:red">Error ('.$this->errno.'): '.$this->errstr.'</span>';
+		'<h2 style="color:red">Error ('.$this->errno.'): '.$this->errstr.'</h2>';
 		echo $this->formatXHTML($text,0);
 	}
 	function connect($squidhost,$squidport){

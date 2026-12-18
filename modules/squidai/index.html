@@ -3,7 +3,7 @@
 SquidAI interface
 FILE: squidai/index.html
 -->
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -1089,7 +1089,7 @@ async function processQuery(userText) {
         response += `<p>${t.thresholdNone(thresholdGb)}</p>`;
       } else {
         const rows = filtered.map(u => `<tr><td>${escHtml(u.ip)}</td><td>${escHtml(u.name)}</td><td>${escHtml(u.bytes_human)}</td></tr>`).join('');
-        response += `<table><thead><tr><th>IP</th><th>${t.labelName}</th><th>Usage</th></tr></thead><tbody>${rows}</tbody></table>`;
+        response += `<table><thead><tr><th>IP</th><th>${t.labelName}</th><th>${t.labelUsage}</th></tr></thead><tbody>${rows}</tbody></table>`;
       }
 
       response += `<p>${t.thresholdAnotherDate}</p><div class="confirm-btns">${dateBtns}</div>`;
@@ -1390,7 +1390,7 @@ window.checkThresholdDate = async function(dateFolder, thresholdGb) {
         <td>${u.bytes_human}</td>
       </tr>`).join('');
     appendMessage('ai', `<p>${t.thresholdExceeded(thresholdGb, dateLabel)}</p>
-      <table><thead><tr><th>IP</th><th>${t.labelName}</th><th>Usage</th></tr></thead>
+      <table><thead><tr><th>IP</th><th>${t.labelName}</th><th>${t.labelUsage}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`);
   }
@@ -1457,7 +1457,7 @@ function exportReportPDF(userName, ip, date, bubbleHTML) {
   const cleanHTML = tempDiv.innerHTML;
 
   win.document.write(`<!DOCTYPE html>
-<html lang="es">
+<html lang="${LANG}">
 <head>
   <meta charset="UTF-8">
   <title>SquidAI — ${escHtml(userName)} (${escHtml(ip)}) — ${escHtml(date)}</title>
@@ -1629,20 +1629,12 @@ function extractUserName(text) {
   // only extracts if there is a clear named structural pattern after
   // (genericWords is loaded from dataset.md § "LISTAS DE CONTROL")
 
-  const patterns = [
-    /\busuario\s+(\S+)/i,
-    /\bactividad\s+de\s+(\S+)/i,
-    /\bactividad\s+del\s+usuario\s+(\S+)/i,
-    /\breporte\s+de\s+(\S+)/i,
-    /\bperfil\s+de\s+(\S+)/i,
-    /\btrafico\s+de\s+(\S+)/i,
-    /\btráfico\s+de\s+(\S+)/i,
-    /\bqué\s+hizo\s+(\S+)/i,
-    /\bque\s+hizo\s+(\S+)/i,
-    /\bqué\s+visita\s+(\S+)/i,
-    /\bqué\s+navega\s+(\S+)/i,
-    /\bresumen\s+de\s+(\S+)/i,
-  ];
+  const patterns = namePrefixes.map(prefix => {
+    const words = prefix.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    // "what did user jperez do" skips "user"; "what did I do" has no name
+    const extra = prefix === 'what did' ? '(?:user\\s+)?(?!I\\b)' : '';
+    return new RegExp('\\b' + words.join('\\s+') + '\\s+' + extra + '(\\S+)', 'i');
+  });
 
   for (const p of patterns) {
     const m = text.match(p);
@@ -1751,6 +1743,10 @@ function loadUITextsFromDataset(markdownText) {
 
 // Checklists loaded from dataset.md
 let genericWords = new Set([]);
+// name prefixes; replaced from dataset.md § "PATRONES DE EXTRACCIÓN DE NOMBRE"
+let namePrefixes = ['usuario', 'actividad de', 'actividad del usuario', 'reporte de',
+  'perfil de', 'trafico de', 'tráfico de', 'qué hizo', 'que hizo', 'qué visita',
+  'qué navega', 'resumen de'];
 let ambiguousWords = [];
 let implicitEntityWords = [];
 let implicitConsumptionWords = [];
@@ -1775,6 +1771,12 @@ function loadControlLists(markdownText) {
     genericWords = new Set(
       genericMatch[1].split(',').map(w => w.trim().toLowerCase()).filter(Boolean)
     );
+  }
+
+  // name extraction prefixes
+  const prefixMatch = markdownText.match(/### Patrones \| Patterns\n\n([^\n#]+)/);
+  if (prefixMatch) {
+    namePrefixes = prefixMatch[1].split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
   }
 
   // ambiguous words

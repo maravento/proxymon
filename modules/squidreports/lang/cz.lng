@@ -4,14 +4,11 @@
 #Translator: Bøetislav Kubesa
 #Date      : 
 #Lang      : Czech
-MSG_CODEPAGE=windows-1250
-MSG_%BYTES=%BAJTÙ
 MSG_ACCESSED_SITE=Navštívené odkazy
 MSG_AVERAGE=Prùmìr
 MSG_BIG_FILE_DOWNLOAD_REPORT=Pøehled souborù "pøes limit"
 MSG_BIG_FILES=Soubory pøes limit
 MSG_BYTES=Bajtù
-MSG_CALENDAR=Kalendáø
 MSG_CONNECT=Pøipojení
 MSG_CUMULATIVE=Mezisouèet
 MSG_DATE=Datum
@@ -19,7 +16,6 @@ MSG_DAYLIST=Data
 MSG_GROUP=Skupina
 MSG_GRP=skup
 MSG_GRAPH_LINK=[G]
-MSG_GRAPH_REPORT=Graf
 MSG_HIT%=Hitù %
 MSG_MONTH=MÌSÍC
 MSG_NUM=#
@@ -40,8 +36,6 @@ MSG_URL=URL
 MSG_UPDATE=aktualizace
 MSG_USER=Uživatel
 MSG_USER_MONTH=[M]
-MSG_USER_WHO_USE_SITE=Uživatelé používajíc odkaz
-MSG_USERID=USERID
 MSG_USERS=Uživatelé
 MSG_WHO=kdo
 MSG_WHOLE=Celý

@@ -4,8 +4,6 @@
  * FILE: squidai/worker.php
  * Read local sources from the proxy and return JSON to the frontend
  * Supports any LLM via configurable API key
- *
- * Configurable routes:
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -30,28 +28,22 @@ $lang = ($lang === 'es') ? 'es' : 'en';
 $i18n = [
     'en' => [
         'dataset_not_found' => 'dataset.md not found',
-        'api_key_missing' => 'API key not configured in .env',
         'llm_not_configured' => 'LLM provider not configured: LLM_URL is missing in .env',
-        'connection_error' => 'Connection error: ',
         'realname_not_found' => 'realname.cfg not found',
         'squidreports_dir_missing' => 'Squidreports directory not found',
         'no_report' => 'No Squidreports report for this date/IP',
         'no_network_report' => 'No Squidreports report for this date',
         'blockdomains_not_found' => 'blockdomains.txt not found',
-        'cannot_read_log' => 'Cannot read access.log',
         'unknown' => 'Unknown',
     ],
     'es' => [
         'dataset_not_found' => 'dataset.md no encontrado',
-        'api_key_missing' => 'API key no configurada en .env',
         'llm_not_configured' => 'Proveedor LLM no configurado: falta LLM_URL en .env',
-        'connection_error' => 'Error conectando: ',
         'realname_not_found' => 'realname.cfg no encontrado',
         'squidreports_dir_missing' => 'Directorio Squidreports no encontrado',
         'no_report' => 'Sin reporte Squidreports para esta fecha/IP',
         'no_network_report' => 'No hay un reporte de Squidreports para esta fecha',
         'blockdomains_not_found' => 'blockdomains.txt no encontrado',
-        'cannot_read_log' => 'No se pudo leer access.log',
         'unknown' => 'Desconocido',
     ]
 ];
@@ -730,13 +722,8 @@ function deniedRows(string $date, ?string $ip = null, ?array $report = null): Ge
         if (!file_exists($logFile)) continue;
 
         $logFileEsc = escapeshellarg($logFile);
+        // The loop below keeps only DENIED lines of the requested IP
         $command = "timeout 30 grep -a 'TCP_DENIED' $logFileEsc";
-        if ($ip !== null) {
-            $ipEsc = escapeshellarg($ip);
-            $command = "timeout 30 grep -Fa {$ipEsc} {$logFileEsc} | timeout 30 grep 'TCP_DENIED'"
-                . '; s=("${PIPESTATUS[@]}"); exit $(( s[0] > 1 || s[1] > 1 ? 2 : 0 ))';
-            $command = '/bin/bash -c ' . escapeshellarg($command);
-        }
         $handle = popen($command, 'r');
         if (!$handle) throw new IncompleteLogRead('Cannot start reader for ' . $logFile);
         $logSources++;
@@ -755,7 +742,8 @@ function deniedRows(string $date, ?string $ip = null, ?array $report = null): Ge
         } finally {
             $status = pclose($handle);
         }
-        if ($status > ($ip === null ? 1 : 0)) {
+        // grep exits 1 when nothing matches
+        if (!in_array($status, [0, 1], true)) {
             throw new IncompleteLogRead('Incomplete read of ' . $logFile);
         }
     }

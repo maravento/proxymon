@@ -61,7 +61,7 @@ package_installed() {
 }
 
 # dependencies
-for dep_pkg in perl gzip grep coreutils util-linux sed; do
+for dep_pkg in gzip grep coreutils util-linux sed; do
     if ! package_installed "$dep_pkg"; then
         log "ERROR: dependency '$dep_pkg' is not installed -abort"
         exit 1
@@ -226,17 +226,46 @@ html_escape() {
 }
 
 # Marks the searched text inside already escaped lines. The term is escaped
-# as HTML, so it matches what the line now holds. The \Q of Perl keeps the
-# search literal. The term is tried first, so a term holding & or < still
-# matches. The second branch leaves any remaining HTML entity untouched.
+# as HTML, so it matches what the line now holds. It reaches awk through
+# ENVIRON, which keeps backslashes, and is compared as plain bytes, ignoring
+# case. The term is tried first, so a term holding & or < still matches.
+# Otherwise an HTML entity is copied whole, so it is never cut by a mark.
 highlight_term() {
     local term_escaped
     term_escaped=$(printf '%s' "$1" | html_escape) || return 1
     [ -z "$term_escaped" ] && { cat; return 0; }
-    perl -pe '
-        BEGIN { $term = shift @ARGV; }
-        s{(\Q$term\E)|(&(?:amp|lt|gt);)}{ defined($1) ? "<mark>$1</mark>" : $2 }gei;
-    ' -- "$term_escaped"
+    HL_TERM="$term_escaped" LC_ALL=C awk '
+        BEGIN { term = tolower(ENVIRON["HL_TERM"]); size = length(term) }
+        {
+            line = $0; out = ""; i = 1; end = length(line)
+            while (i <= end) {
+                if (tolower(substr(line, i, size)) == term) {
+                    out = out "<mark>" substr(line, i, size) "</mark>"; i += size
+                } else if (tolower(substr(line, i, 5)) == "&amp;") {
+                    out = out substr(line, i, 5); i += 5
+                } else if (tolower(substr(line, i, 4)) == "&lt;" || tolower(substr(line, i, 4)) == "&gt;") {
+                    out = out substr(line, i, 4); i += 4
+                } else {
+                    out = out substr(line, i, 1); i++
+                }
+            }
+            print out
+        }'
+}
+
+# Turns the leading epoch of a Squid line (1766040085.123) into local time
+# (Thu Dec 18 01:41:25 2025). Lines without it, as in cache.log, pass as
+# they are. LC_ALL=C keeps English day and month names.
+epoch_to_local() {
+    local LC_ALL=C line
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ ^([0-9]+)\.[0-9]+ ]]; then
+            printf '%(%a %b %e %H:%M:%S %Y)T%s\n' "$((10#${BASH_REMATCH[1]}))" \
+                "${line#"${BASH_REMATCH[0]}"}"
+        else
+            printf '%s\n' "$line"
+        fi
+    done
 }
 
 html_open() {
@@ -313,7 +342,7 @@ publish_report() {
 # TRAFFIC
 # Requests per IP and domain over the period, most active first
 report_traffic() {
-    local target_ip cutoff rows row_count alert_count filter_rc block_rc
+    local target_ip cutoff rows row_count alert_count filter_rc block_rc report_tmp
     target_ip=$(ask_ip) || return
     if ! cutoff=$(ask_cutoff 72); then
         log "ERROR: cannot resolve traffic period -abort"
@@ -402,7 +431,7 @@ report_traffic() {
 # Occurrences of a term in access.log and cache.log, rotated files included
 report_search() {
     local search_term target_ip cutoff cutoff_text access_hits cache_hits access_count
-    local cache_count block_rc
+    local cache_count block_rc report_tmp
     read -r -p "Enter the text to search (e.g. google): " search_term
     if [ -z "$search_term" ]; then
         log "INFO: no search term given -skip"
@@ -415,13 +444,14 @@ report_search() {
         exit 1
     fi
 
-    log "INFO: search '$search_term' -- ip=${target_ip:-all} cutoff=$cutoff"
+    log "INFO: [1/2] search '$search_term'"
+    log "INFO: [2/2] ip=${target_ip:-all} since $cutoff_text"
 
     if ! access_hits=$(
         zcat -f "$SQUID_LOG_FILE"* \
             | awk -v cutoff="$cutoff" -v ip="$target_ip" '$1 > cutoff { if (ip == "" || $3 == ip) print }' \
             | grep -a -i -F -- "$search_term" \
-            | perl -pe 's/^(\d+\.\d+)/localtime($1)/e'
+            | epoch_to_local
         pipe_status=("${PIPESTATUS[@]}")
         (( pipe_status[0] == 0 && pipe_status[1] == 0 &&
            pipe_status[2] <= 1 && pipe_status[3] == 0 ))
@@ -435,7 +465,7 @@ report_search() {
         zcat -f "$cache_log_file"* \
             | awk -v cutoff="$cutoff_text" '$1 !~ /^[0-9][0-9][0-9][0-9]\/[0-9][0-9]\/[0-9][0-9]$/ || ($1 " " $2) >= cutoff' \
             | grep -a -i -F -- "$search_term" \
-            | perl -pe 's/^(\d+\.\d+)/localtime($1)/e'
+            | epoch_to_local
         pipe_status=("${PIPESTATUS[@]}")
         (( pipe_status[0] == 0 && pipe_status[1] == 0 &&
            pipe_status[2] <= 1 && pipe_status[3] == 0 ))

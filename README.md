@@ -938,7 +938,7 @@ sudo netdiscover
 
 | Description | Descripción |
 |---|---|
-| Run `domain-suffixes-update.sh` manually as root. It is installed beside `domain-suffixes.txt`; no cron entry is added. | Ejecute `domain-suffixes-update.sh` manualmente como root. Se instala junto a `domain-suffixes.txt`; no se añade ninguna entrada de cron. |
+| Run `domain-suffixes-update.sh` manually as root. It is installed beside `domain-suffixes.txt` and `domain-suffixes-build.py`, which validates the download and writes the list; no cron entry is added. | Ejecute `domain-suffixes-update.sh` manualmente como root. Se instala junto a `domain-suffixes.txt` y `domain-suffixes-build.py`, que valida la descarga y escribe la lista; no se añade ninguna entrada de cron. |
 | The updater loads `SQUIDREPORTS_DIR` from `/etc/proxymon/proxymon.env` through the shared reader. It does not assume the default web directory. Installation and update deploy the reader beside the updater. | El actualizador carga `SQUIDREPORTS_DIR` de `/etc/proxymon/proxymon.env` mediante el lector compartido. No presupone el directorio web predeterminado. La instalación y la actualización despliegan el lector junto al actualizador. |
 | Downloads the official PSL over HTTPS, validates its metadata, ICANN and PRIVATE sections and every rule, and normalizes international suffixes to ASCII/Punycode. Preserves wildcard and exception rules. | Descarga la PSL oficial mediante HTTPS, valida sus metadatos, las secciones ICANN y PRIVATE y cada regla. Normaliza sufijos internacionales a ASCII/Punycode y conserva comodines y excepciones. |
 | Replaces the list only after validation succeeds. Download or validation failures leave the previous list unchanged. An identical list is not rewritten. The configured directory must be root-owned and not writable by group or others. | Reemplaza la lista solo después de validarla. Los fallos de descarga o validación conservan la lista anterior. Una lista idéntica no se reescribe. El directorio configurado debe pertenecer a root, sin escritura para grupo u otros. |
@@ -1011,11 +1011,12 @@ Official source / Fuente oficial: [Public Suffix List](https://publicsuffix.org/
 ```bash
 sudo nano /var/www/proxymon/squidreports/squidreports.cfg
 
-# Nomenclature: 10 = 10 MBytes, 512 = 512 Mbytes, 1000 = 1 Gbytes...
-# By default it comes in 1000. Do not modify the value 1024.
-
 #user maximum size per day limit (oversize)
-$perusertrafficlimit = 1000*1024*1024;
+# Nomenclature:
+# 1 GB	= 1024:		$perusertrafficlimit = 1024*1024*1024;
+# 1.5 GB = 1536:	$perusertrafficlimit = 1536*1024*1024;
+# 2 GB = 2048:		$perusertrafficlimit = 2048*1024*1024;
+$perusertrafficlimit = 3072*1024*1024;
 ```
 
 ##### Export Tools
@@ -1165,10 +1166,10 @@ cat /etc/proxymon/bandata/acl/{banmonth,banweek,banday}.txt | uniq
 <table width="100%">
   <tr>
     <td style="width: 50%; vertical-align: top;">
-     You can enter limits in gigabytes, megabytes, or bytes; for example, <code>0.5G</code>, <code>512M</code>, or <code>536870912</code>. The default limits are 1 GB per day, 5 GB per week, and 20 GB per month.
+     You can enter limits in kilobytes, megabytes, gigabytes or terabytes; for example, <code>0.5G</code> or <code>512M</code>. A number without a letter is rejected. The default limits are 1 GB per day, 5 GB per week, and 20 GB per month.
     </td>
     <td style="width: 50%; vertical-align: top;">
-     Puede indicar los límites en gigabytes, megabytes o bytes; por ejemplo, <code>0.5G</code>, <code>512M</code> o <code>536870912</code>. Los valores predeterminados son 1 GB al día, 5 GB a la semana y 20 GB al mes.
+     Puede indicar los límites en kilobytes, megabytes, gigabytes o terabytes; por ejemplo, <code>0.5G</code> o <code>512M</code>. Un número sin letra se rechaza. Los valores predeterminados son 1 GB al día, 5 GB a la semana y 20 GB al mes.
     </td>
   </tr>
 </table>
@@ -1283,8 +1284,19 @@ MAX_BANDWIDTH_MONTH=20G
 | <img src="./img/logview-http.png" width="150"> | Filters by HTTP response code: 200, 206, 301, 302, 400, 403, 404, 500. Color-coded: green (2xx), yellow (3xx), red (4xx/5xx). | Filtra por código de respuesta HTTP: 200, 206, 301, 302, 400, 403, 404, 500. Colores: verde (2xx), amarillo (3xx), rojo (4xx/5xx). |
 | <img src="./img/logview-lines.png" width="150"> | Number of lines loaded from access.log on startup: 200, 500, 1,000, 2,000, or 5,000. | Número de líneas cargadas desde access.log al inicio: 200, 500, 1.000, 2.000 o 5.000. |
 | <img src="./img/logview-refresh.png" width="150"> | Polling interval for new entries: 1s (default), 3s, 5s, 10s, or 30s. | Intervalo de sondeo para nuevas entradas: 1 s (predeterminado), 3 s, 5 s, 10 s o 30 s. |
-| <img src="./img/logview-live.png" width="150"> | Automatic updates active in **Log**. New access.log entries appear at the top with a green animation. This indicator is separate from the **Live** tab. | Actualización automática activa en **Log**. Las nuevas entradas de access.log aparecen al principio con animación verde. Este indicador es independiente de la pestaña **Live**. |
+| <img src="./img/logview-live.png" width="150"> | Automatic updates active in **Log**. New access.log entries appear at the top with a green animation, in the ▼ order of **Timestamp**. This indicator is separate from the **Live** tab. | Actualización automática activa en **Log**. Las nuevas entradas de access.log aparecen al principio con animación verde, en el orden ▼ de **Timestamp**. Este indicador es independiente de la pestaña **Live**. |
 | <img src="./img/logview-pause.png" width="150"> | Polling suspended. Indicator turns red and shows PAUSED. Click again to resume. | Sondeo suspendido. El indicador cambia a rojo y muestra PAUSED. Haga clic nuevamente para reanudar. |
+
+###### Timestamp Order
+
+| Arrow | Description | Descripción |
+| ----- | ----------- | ----------- |
+| ▼ | <ul><li>Newest to oldest: the first row is the most recent request.</li><li>New entries appear at the top.</li><li>Order used when Logview opens. The arrow appears after the first click on <strong>Timestamp</strong>.</li></ul> | <ul><li>De la más reciente a la más antigua: la primera fila es la solicitud más reciente.</li><li>Las nuevas entradas aparecen arriba.</li><li>Orden con el que abre Logview. La flecha aparece tras el primer clic en <strong>Timestamp</strong>.</li></ul> |
+| ▲ | <ul><li>Oldest to newest: the first row is the oldest loaded request.</li><li>New entries are added at the bottom, so the top of the table does not move.</li></ul> | <ul><li>De la más antigua a la más reciente: la primera fila es la solicitud cargada más antigua.</li><li>Las nuevas entradas se añaden al final, así que la parte superior de la tabla no se mueve.</li></ul> |
+
+> Clicking **Timestamp** again switches between both orders. Requests keep the order in which Squid wrote them to access.log.
+>
+> Cada nuevo clic en **Timestamp** alterna entre ambos órdenes. Las solicitudes conservan el orden en que Squid las escribió en access.log.
 
 ###### Search Bar
 
@@ -1305,7 +1317,7 @@ MAX_BANDWIDTH_MONTH=20G
 
 | Message | Description | Descripción |
 | ------- | ----------- | ----------- |
-| <img src="./img/logview-fulllog.png" width="97"> | Select this option to search the full log. If the search fails, a notice appears and the recent log reloads. | Seleccione esta opción para buscar en el registro completo. Si la búsqueda falla, aparece un aviso y se recarga el registro reciente. |
+| <img src="./img/logview-fulllog.png" width="97"> | Select this option to search <code>access.log</code> and <code>access.log.1</code>. Only the last 5,000 matches are shown. If the search fails, a notice appears and the recent log reloads. | Seleccione esta opción para buscar en <code>access.log</code> y <code>access.log.1</code>. Solo se muestran las últimas 5.000 coincidencias. Si la búsqueda falla, aparece un aviso y se recarga el registro reciente. |
 | <img src="./img/logview-livelog.png" width="93"> | Select this option to return to the live view. | Seleccione esta opción para volver a la vista en tiempo real. |
 
 ##### Active Requests (Live)
@@ -1485,10 +1497,10 @@ sudo /etc/proxymon/tools/squidtool.sh
 <table width="100%">
   <tr>
     <td style="width: 50%; vertical-align: top;">
-      • Searches for a <strong>specific term</strong> in the <code>access.log</code> and <code>cache.log</code> records, without distinguishing between uppercase and lowercase. The text is matched literally, not as a regular expression, so characters such as <code>?</code>, <code>&amp;amp;</code>, <code>=</code> or <code>*</code> are searched as typed. The search includes the current, rotated and compressed files. In <code>access.log</code> it allows filtering by <strong>client IP</strong> and setting the search period. In <code>cache.log</code> the IP filter does not apply, because that record does not contain the client IP. The results from <code>access.log</code> and <code>cache.log</code> are shown separately, along with the number of matches found in each record. The result is written to <code>squid_search.html</code>.<br><br>• For <code>cache.log</code> to record the ACL decisions -- which rule allowed or blocked each request -- Squid must have <code>debug_options ALL,1 33,2 28,9</code> enabled in <code>squid.conf</code>. Without it the search still works, but that record only holds the usual service messages. Keep in mind that this directive makes <code>cache.log</code> grow considerably.
+      • Searches for a <strong>specific term</strong> in the <code>access.log</code> and <code>cache.log</code> records, without distinguishing between uppercase and lowercase. The text is matched literally, not as a regular expression, so characters such as <code>?</code>, <code>&amp;</code>, <code>=</code> or <code>*</code> are searched as typed. The search includes the current, rotated and compressed files. In <code>access.log</code> it allows filtering by <strong>client IP</strong> and setting the search period. In <code>cache.log</code> the IP filter does not apply, because that record does not contain the client IP. The results from <code>access.log</code> and <code>cache.log</code> are shown separately, along with the number of matches found in each record. The result is written to <code>squid_search.html</code>.<br><br>• For <code>cache.log</code> to record the ACL decisions -- which rule allowed or blocked each request -- Squid must have <code>debug_options ALL,1 33,2 28,9</code> enabled in <code>squid.conf</code>. Without it the search still works, but that record only holds the usual service messages. Keep in mind that this directive makes <code>cache.log</code> grow considerably.
     </td>
     <td style="width: 50%; vertical-align: top;">
-      • Busca un <strong>término específico</strong> en los registros <code>access.log</code> y <code>cache.log</code>, sin distinguir entre mayúsculas y minúsculas. El texto se busca de forma literal, no como expresión regular, de modo que caracteres como <code>?</code>, <code>&amp;amp;</code>, <code>=</code> o <code>*</code> se buscan tal cual se escriben. La búsqueda incluye los archivos actuales, rotados y comprimidos. En <code>access.log</code> permite filtrar por <strong>IP de cliente</strong> y establecer el período de búsqueda. En <code>cache.log</code> no se aplica el filtro por IP porque este registro no contiene la IP del cliente. Los resultados de <code>access.log</code> y <code>cache.log</code> se muestran por separado, junto con la cantidad de coincidencias encontradas en cada registro. El resultado se genera en <code>squid_search.html</code>.<br><br>• Para que <code>cache.log</code> registre las decisiones de ACL -- qué regla permitió o bloqueó cada solicitud -- Squid debe tener activada la directiva <code>debug_options ALL,1 33,2 28,9</code> en <code>squid.conf</code>. Sin ella la búsqueda sigue funcionando, pero ese registro solo contendrá los mensajes habituales del servicio. Tenga en cuenta que esa directiva hace crecer <code>cache.log</code> de forma considerable.
+      • Busca un <strong>término específico</strong> en los registros <code>access.log</code> y <code>cache.log</code>, sin distinguir entre mayúsculas y minúsculas. El texto se busca de forma literal, no como expresión regular, de modo que caracteres como <code>?</code>, <code>&amp;</code>, <code>=</code> o <code>*</code> se buscan tal cual se escriben. La búsqueda incluye los archivos actuales, rotados y comprimidos. En <code>access.log</code> permite filtrar por <strong>IP de cliente</strong> y establecer el período de búsqueda. En <code>cache.log</code> no se aplica el filtro por IP porque este registro no contiene la IP del cliente. Los resultados de <code>access.log</code> y <code>cache.log</code> se muestran por separado, junto con la cantidad de coincidencias encontradas en cada registro. El resultado se genera en <code>squid_search.html</code>.<br><br>• Para que <code>cache.log</code> registre las decisiones de ACL -- qué regla permitió o bloqueó cada solicitud -- Squid debe tener activada la directiva <code>debug_options ALL,1 33,2 28,9</code> en <code>squid.conf</code>. Sin ella la búsqueda sigue funcionando, pero ese registro solo contendrá los mensajes habituales del servicio. Tenga en cuenta que esa directiva hace crecer <code>cache.log</code> de forma considerable.
     </td>
   </tr>
 </table>
@@ -1526,7 +1538,7 @@ sudo /etc/proxymon/tools/squidtool.sh
 | **Kept**. Current reports, `banday.txt`, `banweek.txt`, `banmonth.txt`, the `mac-*.txt` lists and the other Squid lists. Only missing ones are recovered from the backup. | **Se conserva**. Los informes actuales, `banday.txt`, `banweek.txt`, `banmonth.txt`, las listas `mac-*.txt` y las demás listas de Squid. Solo se recupera de la copia lo que falte. |
 | **Not restored**. `pmbk.sh`, `php.ini`, `ports.conf`, `apache2.conf`, `security.conf` and `mpm_prefork.conf`. The backup does not include `squid.conf`. | **No se restaura**. `pmbk.sh`, `php.ini`, `ports.conf`, `apache2.conf`, `security.conf` y `mpm_prefork.conf`. La copia no incluye `squid.conf`. |
 | **Refused**. A damaged backup, one with unexpected files, one whose `proxymon.env` is invalid or has another `BACKUP_DIR`, one whose `SERVER_IP` is not on its `LAN` interface on this server, or one where a folder is a link on only one side. | **Se rechaza**. Una copia dañada, una con archivos inesperados, una cuyo `proxymon.env` es inválido o tiene otro `BACKUP_DIR`, una cuya `SERVER_IP` no está en su interfaz `LAN` en este servidor, o una donde una carpeta es un enlace en un solo lado. |
-| **Interruption**. Apache and Squid are reloaded if they are running. `--restore` waits up to 60 seconds for `bandata.sh` to finish. If the restore fails, the message says what to do: repeat it, or choose the newest backup. After a failed restore the chosen backup is kept, so there can be more than three until the next backup or restore that ends well. | **Interrupción**. Apache y Squid se recargan si están en marcha. `--restore` espera hasta 60 segundos a que termine `bandata.sh`. Si la restauración falla, el mensaje indica qué hacer: repetirla o elegir la copia más nueva. Tras una restauración fallida se conserva la copia elegida; puede haber más de tres hasta el siguiente respaldo o restauración que termine bien. |
+| **Interruption**. Apache and Squid are reloaded if they are running. `--restore` waits up to 60 seconds for `bandata.sh` to finish. If the restore fails, the message says what to do: repeat it, or choose a known good backup. After a failed restore the chosen backup is kept, so there can be more than three until the next backup or restore that ends well. | **Interrupción**. Apache y Squid se recargan si están en marcha. `--restore` espera hasta 60 segundos a que termine `bandata.sh`. Si la restauración falla, el mensaje indica qué hacer: repetirla o elegir una copia que haya funcionado. Tras una restauración fallida se conserva la copia elegida; puede haber más de tres hasta el siguiente respaldo o restauración que termine bien. |
 | **After a failed update**. A failed `pmsetup.sh --update` leaves the project cron file paused. `--restore` activates it again and starts Apache. Choose a backup made before the failure: one made during the pause does not include the cron file. `--restore` does not run while `pmsetup.sh` is running. | **Después de una actualización fallida**. Un `pmsetup.sh --update` fallido deja en pausa el archivo cron del proyecto. `--restore` lo activa de nuevo e inicia Apache. Elija una copia anterior al fallo: una hecha durante la pausa no incluye el archivo cron. `--restore` no se ejecuta mientras `pmsetup.sh` esté en marcha. |
 | **Ports**. If Apache does not listen on the ports of the backup, a warning asks you to run `pmsetup.sh --update`. | **Puertos**. Si Apache no escucha en los puertos de la copia, un aviso pide ejecutar `pmsetup.sh --update`. |
 

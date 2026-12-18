@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidmon - config
 # FILE: squidmon/config.cgi
-# config.cgi
 use strict;
 use warnings;
 use Cwd qw(abs_path);

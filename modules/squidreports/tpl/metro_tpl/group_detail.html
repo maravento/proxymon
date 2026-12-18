@@ -11,7 +11,7 @@ FILE: squidreports/tpl/metro_tpl/group_detail.html
 
      <head>
         <meta charset="utf-8" />
-        <title>Navigation Report</title>
+        <title>##MSG_TPL_NAV_REPORT##</title>
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta content="width=device-width, initial-scale=1" name="viewport" />
         <!-- BEGIN GLOBAL MANDATORY STYLES -->
@@ -100,7 +100,7 @@ FILE: squidreports/tpl/metro_tpl/group_detail.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-user"></i>  Group Users</b></div>
+                                                            <b><i class="fa fa-user"></i>  ##MSG_TPL_GROUP_USERS##</b></div>
                                                         <div class="tools">
                                                             <a href="javascript:;" class="collapse"> </a>
                                                         </div>
@@ -136,7 +136,7 @@ FILE: squidreports/tpl/metro_tpl/group_detail.html
                 <tr >
                   <td border="0" align="right" ><font size="-1">##USERNUM##</font></td>
 <!-- HIDE timereport start-->
-		  <td style="text-align: center;"><A HREF="##TIMEURL_L##" style="font-size: 16px" class="tooltips" data-original-title="Hourly Report"><i class="glyphicon glyphicon-time"></i></A></td>
+		  <td style="text-align: center;"><A HREF="##TIMEURL_L##" style="font-size: 16px" class="tooltips" data-original-title="##MSG_TPL_HOURLY_REPORT##"><i class="glyphicon glyphicon-time"></i></A></td>
 <!-- HIDE timereport end-->
 		  <td><A HREF="##USERURL_L##">##USERURL_B##</A></td>
 <!-- HIDE realname start-->
@@ -174,7 +174,7 @@ FILE: squidreports/tpl/metro_tpl/group_detail.html
                                                 <div class="portlet box blue">
                                                     <div class="portlet-title">
                                                         <div class="caption">
-                                                            <b><i class="fa fa-group"></i>  Groups</b></div>
+                                                            <b><i class="fa fa-group"></i>  ##MSG_TPL_GROUPS##</b></div>
                                                         <div class="tools">
                                                             <a href="javascript:;" class="collapse"> </a>
                                                         </div>
@@ -236,8 +236,8 @@ FILE: squidreports/tpl/metro_tpl/group_detail.html
             <h1></h1>
             </div>
             <div class="modal-footer">
-                <button type="button" data-dismiss="modal" class="btn btn-outline dark">Cancel</button>
-                <button type="button" data-dismiss="modal" class="btn green">Continue</button>
+                <button type="button" data-dismiss="modal" class="btn btn-outline dark">##MSG_TPL_CANCEL##</button>
+                <button type="button" data-dismiss="modal" class="btn green">##MSG_TPL_CONTINUE##</button>
             </div>
         </div>
         <!-- END QUICK NAV -->
