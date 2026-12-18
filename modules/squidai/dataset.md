@@ -281,7 +281,7 @@ FILE: squidai/dataset.md
 
 | Español | English |
 |---------|---------|
-| Consultar get_blocked_tlds en worker.php. Muestra tabla con IP, nombre, dominio, TLD bloqueado, hits. No pasa por Gemini — se renderiza directamente. | Call get_blocked_tlds in worker.php. Shows table with IP, name, domain, blocked TLD, hits. Does NOT go through Gemini — rendered directly. |
+| Consultar get_blocked_tlds en worker.php. Muestra tabla con IP, nombre, hits y dominio con TLD bloqueado. No pasa por Gemini — se renderiza directamente. | Call get_blocked_tlds in worker.php. Shows table with IP, name, hits and the domain with a blocked TLD. Does NOT go through Gemini — rendered directly. |
 
 ---
 
@@ -344,8 +344,8 @@ FILE: squidai/dataset.md
 
 | Español | English |
 |---------|---------|
-| Los reportes se almacenan en /var/www/proxymon/squidreports/report/ con estructura: YYYYMMDD/IP_DEL_USUARIO/ | Reports are stored in /var/www/proxymon/squidreports/report/ with structure: YYYYMMDD/USER_IP/ |
-| Dentro de cada carpeta de IP hay archivos de texto, uno por dominio visitado. Formato: dominio bytes hits | Inside each IP folder there are text files, one per visited domain. Format: domain bytes hits |
+| Los reportes se almacenan en /var/www/proxymon/squidreports/report/ con estructura: YYYYMMDD/IP_DEL_USUARIO | Reports are stored in /var/www/proxymon/squidreports/report/ with structure: YYYYMMDD/USER_IP |
+| Cada IP es un archivo de texto con una línea por dominio visitado. Formato: dominio bytes hits | Each IP is a text file with one line per visited domain. Format: domain bytes hits |
 
 ---
 
@@ -549,6 +549,7 @@ FILE: squidai/dataset.md
 | clave | es | en |
 |-------|----|----|
 | labelName     | Nombre de host | Hostname |
+| labelUsage    | Consumo | Usage |
 | labelHits     | Accesos | Hits |
 | labelPattern  | Patrón / Tipo | Pattern / Type |
 | labelSeverity | Severidad   | Severity     |

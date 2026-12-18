@@ -1,6 +1,6 @@
+#!/usr/bin/perl
 # Squidreports - fixreport
 # FILE: squidreports/tools/fixreport.pl
-#/bin/perl
 $|=1;
 
 require "../squidreports.cfg";

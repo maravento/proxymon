@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidmon - squidmon standalone
 # FILE: squidmon/squidmon-standalone.pl
-# squidmon-standalone.pl
 # Pure Perl implementation without Webmin dependencies
 # Replaces web-lib.pl and ui-lib.pl
 
@@ -268,6 +267,41 @@ sub format_number {
 
 # Last $count lines of $path, oldest first; empty when it cannot be read.
 # Used to complete a short current log with the last rotation.
+# Reads the last $count lines of a log in 8 KB blocks from the end. Empty
+# lines at the end are dropped, so they never take the place of a record.
+sub read_current_log {
+    my ($path, $count) = @_;
+    my @log_lines = ();
+    return () if !$count || $count <= 0;
+    open(my $fh, '<', $path) or return ();
+    seek($fh, 0, 2);
+    my $file_size = tell($fh);
+    my $chunk_size = 8192;
+    my $buffer = '';
+    my $lines_found = 0;
+
+    while ($file_size > 0 && $lines_found < $count) {
+        my $read_size = $chunk_size;
+        $read_size = $file_size if $file_size < $chunk_size;
+        $file_size -= $read_size;
+
+        seek($fh, $file_size, 0);
+        read($fh, my $chunk, $read_size);
+        $buffer = $chunk . $buffer;
+
+        my @lines = split(/\n/, $buffer);
+        $buffer = shift(@lines) if $file_size > 0;
+
+        unshift(@log_lines, @lines);
+        $lines_found = scalar(@log_lines);
+    }
+    close($fh);
+
+    # Keep only last N lines
+    @log_lines = splice(@log_lines, -$count) if scalar(@log_lines) > $count;
+    return @log_lines;
+}
+
 sub read_last_lines {
     my ($path, $count) = @_;
     return () if !$count || $count <= 0 || !-r $path;

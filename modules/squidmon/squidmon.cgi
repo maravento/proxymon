@@ -1,23 +1,11 @@
 #!/usr/bin/perl
 # Squidmon - squidmon
 # FILE: squidmon/squidmon.cgi
-# squidmon.cgi
 use strict;
 use warnings;
 use File::Basename ();
 use Time::HiRes qw(gettimeofday);
 
-# Escape special HTML characters to prevent XSS.
-sub h {
-    my ($str) = @_;
-    return '' unless defined $str;
-    $str =~ s/&/&amp;/g;
-    $str =~ s/</&lt;/g;
-    $str =~ s/>/&gt;/g;
-    $str =~ s/"/&quot;/g;
-    $str =~ s/'/&#39;/g;
-    return $str;
-}
 # Resolve an ACL list from the module configuration, which stores the full
 # path. Nothing is searched for: the path is taken only if it is absolute,
 # free of traversal and points at an existing regular file.
@@ -114,7 +102,7 @@ print "Expires: Thu, 01 Jan 1970 00:00:00 GMT\r\n";
 &ui_print_header(undef, $text{'index_title'}, "", undef, 1, 1);
 
 print "<div style='margin: 20px 0; text-align: right;'>";
-print "<a href='config.cgi' style='display: inline-block; padding: 10px 20px; background: #667eea; color: white; text-decoration: none; border-radius: 4px; font-weight: 600;'>⚙️ Configuration</a>";
+print "<a href='config.cgi' style='display: inline-block; padding: 10px 20px; background: #667eea; color: white; text-decoration: none; border-radius: 4px; font-weight: 600;'>⚙️ " . $text{'config_link'} . "</a>";
 print "</div>";
 
 my %client_acl_stats = ();
@@ -222,7 +210,7 @@ print "<div class='dashboard-container'>";
 if (!-f $log_file) {
     print "<div class='alert alert-warning'>";
     print "⚠️ <strong>$text{'error_log_not_found'}</strong><br>";
-    print "$text{'error_log_path'}: <code>$log_file</code>";
+    print "$text{'error_log_path'}: <code>" . escape_html($log_file) . "</code>";
     print "</div>";
     print "</div>";
     &ui_print_footer("/", $text{'index'});
@@ -268,36 +256,7 @@ foreach my $acl (@monitored_acls) {
 # Parse last N lines of log
 my $lines_to_read = int($max_lines);
 $lines_to_read = 200000 if $lines_to_read > 200000 || $lines_to_read <= 0;
-my @log_lines = ();
-
-if (open(my $fh, '<', $log_file)) {
-    # Read file in reverse to get last N lines efficiently
-    seek($fh, 0, 2);
-    my $file_size = tell($fh);
-    my $chunk_size = 8192;
-    my $buffer = '';
-    my $lines_found = 0;
-
-    while ($file_size > 0 && $lines_found < $lines_to_read) {
-        my $read_size = $chunk_size;
-        $read_size = $file_size if $file_size < $chunk_size;
-        $file_size -= $read_size;
-
-        seek($fh, $file_size, 0);
-        read($fh, my $chunk, $read_size);
-        $buffer = $chunk . $buffer;
-
-        my @lines = split(/\n/, $buffer);
-        $buffer = shift(@lines) if $file_size > 0;
-
-        unshift(@log_lines, @lines);
-        $lines_found = scalar(@log_lines);
-    }
-    close($fh);
-
-    # Keep only last N lines
-    @log_lines = splice(@log_lines, -$lines_to_read) if scalar(@log_lines) > $lines_to_read;
-}
+my @log_lines = read_current_log($log_file, $lines_to_read);
 # A short current log, as right after a rotation, is completed with the last rotation
 if (scalar(@log_lines) < $lines_to_read) {
     unshift(@log_lines, read_last_lines("$log_file.1", $lines_to_read - scalar(@log_lines)));
@@ -423,7 +382,7 @@ my $total = $blocked + $allowed;
 
 # Show the time period
 print "<div style='text-align: center; margin-bottom: 20px; padding: 10px; background: #f8fafc; border-radius: 6px;'>";
-print "<strong style='color: #000000 !important; font-size: 14px;'>📅 Time Period: Last $time_range hours</strong>";
+print "<strong style='color: #000000 !important; font-size: 14px;'>📅 " . $text{'time_period'} . ": $text{'stat_last'} $time_range $text{'stat_hours'}</strong>";
 print "</div>";
 
 if ($total > 0) {
@@ -434,15 +393,15 @@ if ($total > 0) {
 
     # Header row - No background, just text
     print "<tr>";
-    print "<th style='text-align: left; padding: 12px; width: 15%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>Type</th>";
-    print "<th style='text-align: center; padding: 12px; width: 12%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>Count</th>";
-    print "<th style='text-align: center; padding: 12px; width: 10%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>Percent</th>";
-    print "<th style='padding: 12px; width: 63%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>Distribution</th>";
+    print "<th style='text-align: left; padding: 12px; width: 15%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>$text{'acl_type'}</th>";
+    print "<th style='text-align: center; padding: 12px; width: 12%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>$text{'count'}</th>";
+    print "<th style='text-align: center; padding: 12px; width: 10%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>$text{'percent'}</th>";
+    print "<th style='padding: 12px; width: 63%; color: #000000 !important; border: 1px solid #e5e7eb !important;'>$text{'distribution'}</th>";
     print "</tr>";
 
     # Blocked row
     print "<tr style='background: #fef2f2;'>";
-    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #dc2626 !important;'>🚫 Blocked</strong></td>";
+    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #dc2626 !important;'>🚫 $text{'stat_blocked'}</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'>" . format_number($blocked) . "</td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'><strong>$blocked_percent%</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'>";
@@ -452,7 +411,7 @@ if ($total > 0) {
 
     # Allowed row
     print "<tr style='background: #f0fdf4;'>";
-    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #10b981 !important;'>✅ Allowed</strong></td>";
+    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #10b981 !important;'>✅ $text{'stat_allowed'}</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'>" . format_number($allowed) . "</td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'><strong>$allowed_percent%</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'>";
@@ -462,7 +421,7 @@ if ($total > 0) {
 
     # Total row
     print "<tr style='background: #eff6ff;'>";
-    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #3b82f6 !important;'>📊 Total</strong></td>";
+    print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'><strong style='color: #3b82f6 !important;'>📊 $text{'total'}</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'><strong>" . format_number($total) . "</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; text-align: left; color: #000000 !important;'><strong>100%</strong></td>";
     print "<td style='padding: 12px; border: 1px solid #e5e7eb; color: #000000 !important; text-align: left;'>";
@@ -475,8 +434,8 @@ if ($total > 0) {
     # Additional information about the period
     print "<div style='margin-top: 15px; padding: 10px; background: #fffbeb; border-radius: 6px; border-left: 4px solid #f59e0b;'>";
     print "<small style='color: #000000 !important;'>";
-    print "ℹ️ <strong>Time Context:</strong> Showing data from the last <strong>$time_range hours</strong>. ";
-    print "Analyzed " . format_number(scalar(@log_lines)) . " log lines from Squid access log.";
+    print "ℹ️ <strong>$text{'time_context'}:</strong> $text{'showing_last'} <strong>$time_range $text{'stat_hours'}</strong>. ";
+    print "$text{'analyzed'} " . format_number(scalar(@log_lines)) . " $text{'log_lines_from'}.";
     print "</small>";
     print "</div>";
 
@@ -521,7 +480,7 @@ if (@monitored_acls > 0) {
             }
 
             print "<tr>";
-            print "<td><strong>$acl_label</strong></td>";
+            print "<td><strong>" . escape_html($acl_label) . "</strong></td>";
             print "<td><span class='badge " . ($acl_type eq 'regex' ? 'badge-blocked' : 'badge-allowed') . "'>$acl_type</span></td>";
             print "<td>" . format_number($hits) . "</td>";
             print "<td>$percentage%</td>";
@@ -562,7 +521,7 @@ if (scalar(keys %blocked_domains) > 0) {
     foreach my $domain (sort { ($blocked_domains{$b} || 0) <=> ($blocked_domains{$a} || 0) } keys %blocked_domains) {
         last if ++$count > 10;
         print "<tr>";
-        print "<td>" . h($domain) . "</td>";
+        print "<td>" . escape_html($domain) . "</td>";
         print "<td><span class='badge badge-blocked'>" . format_number($blocked_domains{$domain}) . "</span></td>";
         print "</tr>";
     }
@@ -599,7 +558,7 @@ if (scalar(keys %clients_data) > 0) {
         my $percent = $total > 0 ? sprintf("%.1f", ($blocked / $total) * 100) : 0;
 
         print "<tr>";
-        print "<td style='text-align: left;'><strong>" . h($client) . "</strong></td>";
+        print "<td style='text-align: left;'><strong>" . escape_html($client) . "</strong></td>";
         print "<td style='text-align: center;'><span class='badge badge-blocked'>" . format_number($blocked) . "</span></td>";
         print "<td style='text-align: center;'>$percent%</td>";
         print "<td style='text-align: center;'>" . format_number($total) . "</td>";
@@ -626,14 +585,14 @@ print "<div style='margin-bottom: 20px;'>";
 print "<form method='post' action='pdf_report.cgi' target='_blank' style='background: #1f2937; padding: 15px; border-radius: 8px;'>";
 print "<div style='display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 15px;'>";
 
-print "<span style='color: white; white-space: nowrap;'>📊 Report Time Range:</span>";
+print "<span style='color: white; white-space: nowrap;'>📊 $text{'report_time_range'}:</span>";
 print "<select name='time_range' style='padding: 8px; min-width: 150px;'>";
-print "<option value='24'>Last 24 Hours</option>";
-print "<option value='168'>Last 7 Days</option>";
-print "<option value='720'>Last 30 Days</option>";
+print "<option value='24'>$text{'range_24h'}</option>";
+print "<option value='168'>$text{'range_7d'}</option>";
+print "<option value='720'>$text{'range_30d'}</option>";
 print "</select>";
 print "<input type='hidden' name='max_lines' value='" . int($max_lines) . "'>";
-print "<input type='submit' value='📄 Generate PDF Report' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 8px 15px; white-space: nowrap; cursor: pointer;'>";
+print "<input type='submit' value='📄 $text{'generate_pdf'}' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 8px 15px; white-space: nowrap; cursor: pointer;'>";
 
 print "</div>";
 print "</form>";
@@ -648,36 +607,36 @@ my $search_query = $in{'search_query'} || '';
 
 # TIME MEASUREMENT FOR SEARCHES - WITH Time::HiRes
 print "<form id='filter-form' method='get' action='#traffic-by-ip' style='margin-bottom: 20px; padding: 20px; background: #1f2937; border-radius: 8px; color: #ffffff; box-shadow: 0 0 6px rgba(0,0,0,0.3); border: 1px solid #ffffff; display: flex; align-items: center; gap: 15px; flex-wrap: wrap;'>";
-print "<div><strong>Filters:</strong></div>";
+print "<div><strong>$text{'filters'}:</strong></div>";
 print "<div>";
 print "<label style='color: #ffffff;'>ACL: </label>";
 print "<select name='filter_acl' style='width:200px;'>";
-print "<option value=''>-- All ACLs --</option>";
+print "<option value=''>-- $text{'all_acls'} --</option>";
 foreach my $acl (@monitored_acls) {
     my $label = $acl->{label};
     my $sel = ($label eq $show_acl) ? "selected" : "";
-    print "<option value='".h($label)."' $sel>".h($label)."</option>";
+    print "<option value='".escape_html($label)."' $sel>".escape_html($label)."</option>";
 }
 # Add Unknown ACL at the end if there are unclassified blocks
 if ($acl_hits{'Unknown ACL'} && $acl_hits{'Unknown ACL'} > 0) {
     my $sel = ('Unknown ACL' eq $show_acl) ? "selected" : "";
-    print "<option value='Unknown ACL' $sel>Unknown ACL</option>";
+    print "<option value='Unknown ACL' $sel>$text{'unknown_acl'}</option>";
 }
 print "</select>";
 print "</div>";
 
 # Search box
 print "<div>";
-print "<label style='color: #ffffff; margin-left: 15px;'>Search: </label>";
-print "<input type='text' name='search_query' value='".h($search_query)."' placeholder='IP or domain...' style='width: 250px; padding: 5px; margin-left: 5px;'>";
-print "<input type='submit' name='search' value='Search' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-left: 5px;'>";
+print "<label style='color: #ffffff; margin-left: 15px;'>$text{'search'}: </label>";
+print "<input type='text' name='search_query' value='".escape_html($search_query)."' placeholder='$text{'search_placeholder'}' style='width: 250px; padding: 5px; margin-left: 5px;'>";
+print "<input type='submit' name='search' value='$text{'search'}' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-left: 5px;'>";
 print "</div>";
 
 print "<div>";
-print "<input type='submit' name='filter_blocked' value='Show Blocked Only' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-right: 10px;'>";
-print "<input type='submit' name='filter_allowed' value='Show Allowed Only' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-right: 10px;'>";
+print "<input type='submit' name='filter_blocked' value='$text{'show_blocked_only'}' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-right: 10px;'>";
+print "<input type='submit' name='filter_allowed' value='$text{'show_allowed_only'}' style='background-color: #1f2937; color: #ffffff !important; border: 1px solid #ffffff !important; padding: 5px 10px; margin-right: 10px;'>";
 my $script_url = $ENV{SCRIPT_NAME} || 'squidmon.cgi';
-print "<a href='" . h($script_url) . "' style='color: #ffffff !important; text-decoration: underline; padding: 5px 10px; display: inline-block;'>Clear Filters</a>";
+print "<a href='" . escape_html($script_url) . "' style='color: #ffffff !important; text-decoration: underline; padding: 5px 10px; display: inline-block;'>$text{'clear_filters'}</a>";
 print "</div>";
 print "</form>";
 
@@ -828,17 +787,17 @@ if ($search_query && $search_query ne '') {
     $search_elapsed_ms = sprintf("%.2f", ($search_end_time - $search_start_time) * 1000);
 
     my $results_count = scalar(@clients_to_show);
-    my $search_type = $search_is_ip ? "IP Address" : "Domain";
+    my $search_type = $search_is_ip ? $text{'ip_address'} : $text{'domain'};
     print "<div style='margin-bottom: 15px; padding: 12px; background: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 4px;'>";
-    print "<strong style='color: #1e40af;'>🔍 Search Results ($search_type):</strong> ";
-    print "Found <strong style='color: #1e40af;'>$results_count</strong> client(s) matching '<strong>".h($search_query)."</strong>' ";
-    print "in <strong style='color: #1e40af;'>$search_elapsed_ms ms</strong>";
+    print "<strong style='color: #1e40af;'>🔍 $text{'search_results'} ($search_type):</strong> ";
+    print "$text{'found'} <strong style='color: #1e40af;'>$results_count</strong> $text{'clients_matching'} '<strong>".escape_html($search_query)."</strong>' ";
+    print "$text{'in'} <strong style='color: #1e40af;'>$search_elapsed_ms ms</strong>";
     print "</div>";
 
     if ($results_count == 0) {
         print "<div style='padding: 20px; text-align: center; background: #fff5f5; border-radius: 4px; border: 1px solid #fecaca;'>";
-        print "<strong style='color: #dc2626;'>No results found</strong><br>";
-        print "<small style='color: #991b1b;'>Try searching with a different IP address or domain</small>";
+        print "<strong style='color: #dc2626;'>$text{'no_results'}</strong><br>";
+        print "<small style='color: #991b1b;'>$text{'try_different_search'}</small>";
         print "</div>";
     }
 }
@@ -879,16 +838,16 @@ foreach my $client (sort @clients_to_show) {
 
     print "<details style='margin-bottom: 15px; border: 1px solid #ddd; border-radius: 5px;'>";
     print "<summary style='padding: 10px; background: #f8f9fa; cursor: pointer; color: #212529 !important;'>";
-    print "<strong>" . h($client) . "</strong> — Total: <strong>$total_requests</strong> | ";
-    print "Blocked: <span style='color: #dc3545 !important;'><strong>$total_blocked</strong></span> | ";
-    print "Allowed: <span style='color: #28a745 !important;'><strong>$total_allowed</strong></span>";
+    print "<strong>" . escape_html($client) . "</strong> — $text{'total'}: <strong>$total_requests</strong> | ";
+    print "$text{'stat_blocked'}: <span style='color: #dc3545 !important;'><strong>$total_blocked</strong></span> | ";
+    print "$text{'stat_allowed'}: <span style='color: #28a745 !important;'><strong>$total_allowed</strong></span>";
 
     # PDF Button by IP
     print "<form method='post' action='pdf_report.cgi' target='_blank' style='display: inline; float: right;'>";
-    print "<input type='hidden' name='client_ip' value='" . h($client) . "'>";
+    print "<input type='hidden' name='client_ip' value='" . escape_html($client) . "'>";
     print "<input type='hidden' name='time_range' value='$time_range'>";
     print "<input type='hidden' name='max_lines' value='" . int($max_lines) . "'>";
-    print "<input type='submit' value='📄 PDF Report' style='background: #dc2626; color: #000000 !important; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; font-weight: bold; font-family: Arial, sans-serif !important; font-size: 12px !important; margin-left: 10px;'>";
+    print "<input type='submit' value='📄 $text{'pdf_report'}' style='background: #dc2626; color: #000000 !important; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; font-weight: bold; font-family: Arial, sans-serif !important; font-size: 12px !important; margin-left: 10px;'>";
     print "</form>";
 
     print "</summary>";
@@ -896,10 +855,10 @@ foreach my $client (sort @clients_to_show) {
     print "<div style='padding: 15px; background: white; color: #212529 !important;'>";
     print "<table style='width: 100%; border-collapse: collapse; color: #212529 !important;'>";
     print "<thead><tr style='background: #e9ecef;'>";
-    print "<th style='padding: 8px; text-align: left; color: #212529 !important;'>ACL Match</th>";
-    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>Blocked</th>";
-    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>Allowed</th>";
-    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>Total</th>";
+    print "<th style='padding: 8px; text-align: left; color: #212529 !important;'>$text{'acl_match'}</th>";
+    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>$text{'stat_blocked'}</th>";
+    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>$text{'stat_allowed'}</th>";
+    print "<th style='padding: 8px; text-align: center; color: #212529 !important;'>$text{'total'}</th>";
     print "</tr></thead><tbody>";
 
     my $has_visible_rows = 0;
@@ -926,7 +885,7 @@ foreach my $client (sort @clients_to_show) {
         $has_visible_rows = 1;
 
         print "<tr>";
-        print "<td style='padding: 8px;'><strong>" . h($acl) . "</strong></td>";
+        print "<td style='padding: 8px;'><strong>" . escape_html($acl) . "</strong></td>";
         print "<td style='padding: 8px; text-align: center; color: #dc3545;'><strong>$b</strong></td>";
         print "<td style='padding: 8px; text-align: center; color: #28a745;'><strong>$a</strong></td>";
         print "<td style='padding: 8px; text-align: center;'><strong>$t</strong></td>";
@@ -945,13 +904,13 @@ foreach my $client (sort @clients_to_show) {
             if (@blocked_urls) {
                 print "<tr style='background: #fff5f5;'>";
                 print "<td colspan='4' style='padding: 10px; font-size: 12px;'>";
-                print "<strong style='color: #dc3545;'>Blocked URLs:</strong><br>";
+                print "<strong style='color: #dc3545;'>$text{'blocked_urls'}:</strong><br>";
                 my %url_count = ();
                 foreach my $url (@blocked_urls) {
                     $url_count{$url}++;
                 }
                 foreach my $url (sort { ($url_count{$main::b} || 0) <=> ($url_count{$main::a} || 0) } keys %url_count) {
-                    print "• " . h($url) . " (" . $url_count{$url} . "x)<br>";
+                    print "• " . escape_html($url) . " (" . $url_count{$url} . "x)<br>";
                 }
                 print "</td>";
                 print "</tr>";
@@ -971,13 +930,13 @@ foreach my $client (sort @clients_to_show) {
             if (@allowed_urls) {
                 print "<tr style='background: #f5fff5;'>";
                 print "<td colspan='4' style='padding: 10px; font-size: 12px;'>";
-                print "<strong style='color: #28a745;'>Allowed URLs:</strong><br>";
+                print "<strong style='color: #28a745;'>$text{'allowed_urls'}:</strong><br>";
                 my %url_count = ();
                 foreach my $url (@allowed_urls) {
                     $url_count{$url}++;
                 }
                 foreach my $url (sort { ($url_count{$main::b} || 0) <=> ($url_count{$main::a} || 0) } keys %url_count) {
-                    print "• " . h($url) . " (" . $url_count{$url} . "x)<br>";
+                    print "• " . escape_html($url) . " (" . $url_count{$url} . "x)<br>";
                 }
                 print "</td>";
                 print "</tr>";

@@ -4,7 +4,6 @@
 #Translator: Sergey Erokhin, Vladislav Naumov (bugfix, rewrite) ;-)
 #Date      : 23 Jun 2005, last update 05 sep 2006
 #Lang      : russian - koi8-r
-MSG_CODEPAGE=koi8-r
 MSG_HEADER=Отчёт по использованию интернета, прокси-сервер Squid.
 MSG_ACCESSED_SITE=Посещённые сайты
 MSG_AVERAGE=В среднем
@@ -34,23 +33,18 @@ MSG_TIME_REPORT=Время
 MSG_TIME_LINK=[T]
 MSG_URL=URL
 MSG_USER=Пользователь
-MSG_USER_WHO_USE_SITE=Пользователи, посещавшие сайт
 MSG_UPDATE=Обновлено
 MSG_USERS=Пользователей 
 MSG_WHO=ну и Кто
 MSG_WHOLE=целиком
 MSG_WORK_PERIOD=Отчётный период
 MSG_YEAR=ГОД
-MSG_WARNING=Внимание!!!
-MSG_RECOMENDATION=я рекомендую установить
 MSG_DAYLIST=Когда
 MSG_GRAPH_LINK=[G]
-MSG_GRAPH_REPORT=График
 MSG_PUTPOST=PutPost
 MSG_REALNAME=Ф.И.О
 MSG_USER_MONTH=[M]
 MSG_WEEKSUM=За неделю
-MSG_CALENDAR=Календарь
 #
 MSG_MONTH01=Янв
 MSG_MONTH02=Фев

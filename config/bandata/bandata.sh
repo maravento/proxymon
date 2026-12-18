@@ -63,7 +63,7 @@ package_installed() {
 }
 
 # dependencies
-for dep_pkg in ipset findutils coreutils iptables util-linux sed grep procps logrotate perl; do
+for dep_pkg in ipset findutils coreutils iptables util-linux sed grep procps logrotate; do
     if ! package_installed "$dep_pkg"; then
         log "ERROR: dependency '$dep_pkg' is not installed -abort"
         exit 1
@@ -130,6 +130,34 @@ uh_fits() {
     return 0
 }
 
+# QUOTA TOTALS
+# Reads "ip bytes" lines, adds them per IP and prints the IPs over the quota.
+# A value or a sum past 64 bits counts as over the quota, as in the day.
+ips_over_quota() {
+    local quota="$1" ip bytes total
+    local -A ip_total=()
+    while read -r ip bytes; do
+        [ -n "$ip" ] || continue
+        if ! [[ "$bytes" =~ $UH_UINT ]]; then
+            log "WARNING: invalid total for $ip -alert"
+            continue
+        fi
+        total="${ip_total[$ip]:-0}"
+        [ "$total" != over ] || continue
+        if ! uh_fits "$bytes" || (( bytes > UH_MAX - total )); then
+            ip_total[$ip]=over
+        else
+            ip_total[$ip]=$(( total + bytes ))
+        fi
+    done
+    for ip in "${!ip_total[@]}"; do
+        total="${ip_total[$ip]}"
+        if [ "$total" = over ] || (( total > quota )); then
+            printf '%s\n' "$ip"
+        fi
+    done
+}
+
 # LAN REPORTS
 # Filter report filenames using the configured IPv4 network
 report_in_lan() {
@@ -152,149 +180,13 @@ list_lan_reports() {
     return 0
 }
 
-# ------------------------------------------------------------------------------
-# ENV
-# ------------------------------------------------------------------------------
-
-# PERMS
-# Owner and mode of every .env this script reads
-proxymon_env="/etc/proxymon/proxymon.env"
-env_specs=("$proxymon_env root:www-data 640")
-for env_spec in "${env_specs[@]}"; do
-    read -r env_path env_owner_want env_perms_want <<< "$env_spec"
-    if [ ! -f "$env_path" ]; then
-        log "ERROR: $(basename "$env_path") not found -abort"
-        exit 1
-    fi
-    env_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
-    env_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
-    if [[ "$env_owner" != "$env_owner_want" ]] \
-       || [[ "$env_perms" != "$env_perms_want" ]]; then
-        if chown "$env_owner_want" "$env_path" 2>/dev/null \
-           && chmod "$env_perms_want" "$env_path" 2>/dev/null; then
-            log "INFO: $(basename "$env_path") perms fixed -fixed"
-        else
-            log "ERROR: cannot fix $(basename "$env_path") perms -abort"
-            exit 1
-        fi
-    fi
-done
-unset env_specs env_spec env_path env_owner_want env_perms_want
-unset env_owner env_perms
-
-# LOAD_CONF
-# Read known key=value pairs from a config file, without sourcing it
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/proxymonenv.sh"
-
-# LOAD
-# Reads proxymon.env; a file that cannot be read aborts the run here
-load_proxymon_env "$proxymon_env" || { log "ERROR: cannot load proxymon.env -abort"; exit 1; }
-
-# KEY CHECK
-# Collect every failure first, then decide -- a single abort reports them all
-key_errors=()
-for env_key in RANGE WARNING_PORT LAN REPORT_IP_GLOB SQUIDREPORTS_DIR REPORT_PATH REALNAME_CFG \
-               SKIPUSERS_CFG ACL_PATH ACL_BANDATA_PATH \
-               ALLOW_LIST BLOCK_LIST_DAY BLOCK_LIST_WEEK BLOCK_LIST_MONTH \
-               WARNING_HTML BANDATA_HOTSPOT HOTSPOT_PATH UPDATE_REALNAME; do
-    if ! grep -q "^${env_key}=" "$proxymon_env"; then
-        key_errors+=("$env_key missing line")
-    elif [[ -z "${!env_key:-}" ]]; then
-        key_errors+=("$env_key not set")
-    elif [[ " SQUIDREPORTS_DIR REPORT_PATH REALNAME_CFG SKIPUSERS_CFG ACL_PATH ACL_BANDATA_PATH ALLOW_LIST BLOCK_LIST_DAY BLOCK_LIST_WEEK BLOCK_LIST_MONTH WARNING_HTML HOTSPOT_PATH " == *" $env_key "* ]] \
-         && [[ "${!env_key}" != /* || "${!env_key}" == / ]]; then
-        key_errors+=("$env_key invalid absolute path")
-    elif [ "$env_key" = RANGE ] && ! [[ "${!env_key}" =~ $UH_CIDR ]]; then
-        key_errors+=("$env_key invalid IPv4/prefix")
-    elif [ "$env_key" = WARNING_PORT ] && { checked_port="${!env_key}"; ! [[ "$checked_port" =~ $UH_UINT ]] || [ "${#checked_port}" -gt 5 ] || [ "$checked_port" -lt 1 ] || [ "$checked_port" -gt 65535 ]; }; then
-        key_errors+=("$env_key invalid port")
-    elif { [ "$env_key" = BANDATA_HOTSPOT ] || [ "$env_key" = UPDATE_REALNAME ]; } \
-        && ! [[ "${!env_key}" =~ $UH_BOOL ]]; then
-        key_errors+=("$env_key invalid boolean")
-    fi
-done
-# numfmt is the only parser that accepts the IEC forms the administrator
-# writes (500M, 1G, 1.5G), so it is also what validates them. An empty result
-# would otherwise be treated as a 0 limit, blocking the entire network.
-for env_key in MAX_BANDWIDTH_DAY MAX_BANDWIDTH_WEEK MAX_BANDWIDTH_MONTH; do
-    if ! grep -q "^${env_key}=" "$proxymon_env"; then
-        key_errors+=("$env_key missing line")
-    elif [[ -z "${!env_key:-}" ]]; then
-        key_errors+=("$env_key not set")
-    elif ! [[ "${!env_key}" =~ ^[0-9]+([.,][0-9]+)?[KMGT]$ ]] \
-        || ! quota_bytes=$(LC_ALL=C numfmt --from=iec "${!env_key/,/.}" 2>/dev/null) \
-        || [[ -z "$quota_bytes" ]]; then
-        key_errors+=("$env_key invalid size (e.g. 1G)")
-    elif [ "$env_key" = MAX_BANDWIDTH_DAY ] \
-        && ! uh_fits "$quota_bytes"; then
-        key_errors+=("$env_key exceeds the Bash integer range")
-    fi
-done
-# Resolvers that blocked clients may query; at most two, no default
-if ! grep -q "^BANDATA_DNS=" "$proxymon_env"; then
-    key_errors+=("BANDATA_DNS missing line")
-elif [[ -z "${BANDATA_DNS:-}" ]]; then
-    key_errors+=("BANDATA_DNS not set")
-elif ! [[ "$BANDATA_DNS" =~ $UH_DNS ]] || [[ "$BANDATA_DNS" == *,*,* ]]; then
-    key_errors+=("BANDATA_DNS invalid, expected 1-2 IPv4")
-fi
-if (( ${#key_errors[@]} > 0 )); then
-    for key_error in "${key_errors[@]}"; do
-        log "WARNING: $key_error -alert"
-    done
-    log "ERROR: ${#key_errors[@]} key(s) invalid in $(basename "$proxymon_env") -abort"
-    exit 1
-fi
-unset key_errors key_error env_key checked_port quota_bytes
-
-# LAN INTERFACE
-# LAN must name an interface that exists on this host
-if [ ! -e "/sys/class/net/$LAN" ]; then
-    log "ERROR: interface '$LAN' does not exist -abort"
-    exit 1
-fi
-# LAN REPORTS
-# Match report filenames against both the configured pattern and IPv4 network
-report_network="${RANGE%/*}"
-report_prefix="${RANGE#*/}"
-IFS=. read -r report_octet_1 report_octet_2 report_octet_3 report_octet_4 <<< "$report_network"
-report_mask=$(( (0xFFFFFFFF << (32 - report_prefix)) & 0xFFFFFFFF ))
-report_network_int=$(( ((report_octet_1 << 24) + (report_octet_2 << 16) + (report_octet_3 << 8) + report_octet_4) & report_mask ))
-
-# Byte forms of the three limits, derived from keys KEY CHECK already validated
-max_bw_day=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_DAY/,/.}")
-max_bw_week=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_WEEK/,/.}")
-max_bw_month=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_MONTH/,/.}")
-
-# ------------------------------------------------------------------------------
-# MAIN
-# ------------------------------------------------------------------------------
-
-echo "$(date '+%Y-%m-%d %H:%M:%S') INFO: bandata start..."
-
-# PREFLIGHT CHECKS
-# Self-heal: remove orphaned .tmp files left by a previous run that failed
-# between the write and the mv (no -e/trap in this script to catch that).
-for stale_file in "$BLOCK_LIST_DAY.tmp" "$BLOCK_LIST_WEEK.tmp" "$BLOCK_LIST_MONTH.tmp"; do
-    if [ -f "$stale_file" ]; then
-        log "WARNING: removing orphaned $(basename "$stale_file") -alert"
-        rm -f "$stale_file"
-    fi
-done
-
-# today
-today_dow=$(date +"%u")
-# reorganize IP
-sort_ips="sort -t . -k 1,1n -k 2,2n -k 3,3n -k 4,4n"
-# A list that cannot be cleared keeps the previous blocks, so that failure must
-# reach the set. The mark is read where load_failed starts, further below.
-list_failed=0
 clear_list() {
     { : > "$1"; } 2>/dev/null || {
         list_failed=1
         log "WARNING: cannot clear $(basename "$1") -alert"
     }
 }
+
 # ACL PREPARATION
 # Canonical block -- copied byte for byte into every script that creates a
 # directory or a list under /etc/acl. Prepare /etc/acl first, then only the
@@ -360,311 +252,7 @@ acl_fix_perms() {
     log "INFO: $(basename "$acl_path") perms fixed -fixed"
 }
 
-# FILESYSTEM LAYOUT
-# Create folders if they don't exist
-acl_prepare "$ACL_PATH" 700 600
-acl_prepare "$ACL_BANDATA_PATH" 700 600 "$ALLOW_LIST" \
-    "$BLOCK_LIST_DAY" "$BLOCK_LIST_WEEK" "$BLOCK_LIST_MONTH"
-
-# Check UHM's current mode before consuming its voucher ACL.
-if [ "$BANDATA_HOTSPOT" = true ] &&
-    { [ ! -f "$HOTSPOT_PATH/uhm.env" ] ||
-      [ ! -f "$HOTSPOT_PATH/acl/uhm-auth.txt" ] ||
-      ! grep -qxF 'UNIFI_HOTSPOT_ENABLED=true' "$HOTSPOT_PATH/uhm.env"; }; then
-    BANDATA_HOTSPOT=false
-fi
-
-# ------------------------------------------------------------------------------
-# BANDAY
-# ------------------------------------------------------------------------------
-
-# path to day report
-day_logs_dir=$REPORT_PATH/$(date +"%Y%m%d")
-# bandata day rule
-if [[ "$today_dow" -eq 6 || "$today_dow" -eq 7 ]]; then
-    clear_list "$BLOCK_LIST_DAY"
-else
-    if [ ! -d "$day_logs_dir" ]; then
-        clear_list "$BLOCK_LIST_DAY"
-    else
-        tmp_day=$(mktemp)
-        subshell_ok=0
-        (
-            cd "$day_logs_dir" || { log "WARNING: cannot cd into $day_logs_dir -alert" >&2; exit 1; }
-            shopt -s nullglob
-            for report_file in $REPORT_IP_GLOB; do
-                report_in_lan "$report_file" || continue
-                # A failing awk can still print a partial total, so its status
-                # decides. Ending the subshell clears the day, as the flow asks.
-                user_bytes=$(awk '$1=="total:" {print $2}' "$report_file") || {
-                    log "WARNING: cannot read $report_file -alert" >&2
-                    exit 1
-                }
-                if [[ "$user_bytes" =~ $UH_UINT ]]; then
-                    if ! uh_fits "$user_bytes" || (( user_bytes > max_bw_day )); then
-                        echo "$report_file"
-                    fi
-                elif [ -n "$user_bytes" ]; then
-                    log "WARNING: invalid total in $report_file -alert" >&2
-                fi
-            done
-            exit 0
-        ) > "$tmp_day" && subshell_ok=1
-
-        if [ "$subshell_ok" -eq 1 ]; then
-            # The exclusions are read in an assignment, because a process
-            # substitution hides its own failure. A partial read would turn an
-            # exempt address into a block. grep 1 means no blank line removed.
-            allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
-            allow_rc=$?
-            if [ "$allow_rc" -gt 1 ]; then
-                log "WARNING: cannot read allow list -alert"
-                clear_list "$BLOCK_LIST_DAY"
-            else
-                grep -wvFf <(printf '%s\n' "$allow_ips") "$tmp_day" | $sort_ips | uniq > "${BLOCK_LIST_DAY}.tmp"
-                pipe_status=("${PIPESTATUS[@]}")
-                if [ "${pipe_status[0]}" -le 1 ] && [ "${pipe_status[1]}" -eq 0 ] && [ "${pipe_status[2]}" -eq 0 ]; then
-                    if ! { chmod 600 -- "${BLOCK_LIST_DAY}.tmp" && mv -fT -- "${BLOCK_LIST_DAY}.tmp" "$BLOCK_LIST_DAY"; }; then
-                        log "WARNING: cannot publish daily list -alert"
-                        rm -f "${BLOCK_LIST_DAY}.tmp"
-                        clear_list "$BLOCK_LIST_DAY"
-                    fi
-                else
-                    log "WARNING: cannot build daily list -alert"
-                    rm -f "${BLOCK_LIST_DAY}.tmp"
-                    clear_list "$BLOCK_LIST_DAY"
-                fi
-            fi
-        else
-            log "WARNING: cannot read day reports -alert"
-            clear_list "$BLOCK_LIST_DAY"
-        fi
-        rm -f "$tmp_day"
-    fi
-
-    day_count=$(wc -l < "$BLOCK_LIST_DAY" 2>/dev/null || echo 0)
-    if [ "$day_count" -gt 0 ]; then
-        while IFS= read -r blocked_ip; do
-            log "INFO: daily blocked $blocked_ip"
-        done < "$BLOCK_LIST_DAY"
-    fi
-fi
-
-# ------------------------------------------------------------------------------
-# BANWEEK
-# ------------------------------------------------------------------------------
-
-# weekly MON-FRI
-# note: uses GNU date (coreutils) relative-date syntax ("last monday",
-# "+1 month -1 day"). Not portable to BSD/macOS date. This project
-# targets Linux only (already requires ipset/iptables).
-
-if [ "$today_dow" -eq 1 ]; then
-    week_dirs=()
-    for weekday_offset in {0..4}; do
-        day_dir="$REPORT_PATH/$(date -d "last week monday +$weekday_offset days" +'%Y%m%d')"
-        [ -d "$day_dir" ] && week_dirs+=("$day_dir")
-    done
-
-    if [ ${#week_dirs[@]} -eq 0 ]; then
-        clear_list "$BLOCK_LIST_WEEK"
-    else
-        # Each reading decides, because a partial list would total only part of
-        # the week. Any failure clears the week, as the flow asks.
-        if ! report_files=$(list_lan_reports "${week_dirs[@]}"); then
-            log "WARNING: cannot read weekly reports -alert"
-            clear_list "$BLOCK_LIST_WEEK"
-        elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
-            awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
-            log "WARNING: cannot total weekly reports -alert"
-            clear_list "$BLOCK_LIST_WEEK"
-        elif ! over_limit_ips=$(echo "$user_totals" | perl -MMath::BigInt -lane '$sum{$F[0]} //= Math::BigInt->new(0); $sum{$F[0]} += $F[1]; END { print "$sum{$_}\t$_" for keys %sum }' | sort -k1,1); then
-            log "WARNING: cannot add up weekly totals -alert"
-            clear_list "$BLOCK_LIST_WEEK"
-        else
-            # Same reading as the day: the exclusions cannot come from a process
-            # substitution, whose failure the pipeline never sees.
-            allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
-            allow_rc=$?
-            if [ "$allow_rc" -gt 1 ]; then
-                log "WARNING: cannot read allow list -alert"
-                clear_list "$BLOCK_LIST_WEEK"
-            else
-                echo "$over_limit_ips" | quota_max="$max_bw_week" perl -MMath::BigInt -lane 'print $F[1] if Math::BigInt->new($F[0]) > Math::BigInt->new($ENV{quota_max})' | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
-                pipe_status=("${PIPESTATUS[@]}")
-                if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -eq 0 ] \
-                   && [ "${pipe_status[2]}" -le 1 ] && [ "${pipe_status[3]}" -eq 0 ] \
-                   && [ "${pipe_status[4]}" -eq 0 ]; then
-                    if ! { chmod 600 -- "${BLOCK_LIST_WEEK}.tmp" && mv -fT -- "${BLOCK_LIST_WEEK}.tmp" "$BLOCK_LIST_WEEK"; }; then
-                        log "WARNING: cannot publish weekly list -alert"
-                        rm -f "${BLOCK_LIST_WEEK}.tmp"
-                        clear_list "$BLOCK_LIST_WEEK"
-                    fi
-                else
-                    log "WARNING: cannot build weekly list -alert"
-                    rm -f "${BLOCK_LIST_WEEK}.tmp"
-                    clear_list "$BLOCK_LIST_WEEK"
-                fi
-            fi
-        fi
-    fi
-
-    week_count=$(wc -l < "$BLOCK_LIST_WEEK" 2>/dev/null || echo 0)
-    if [ "$week_count" -gt 0 ]; then
-        while IFS= read -r blocked_ip; do
-            log "INFO: weekly blocked $blocked_ip"
-        done < "$BLOCK_LIST_WEEK"
-    fi
-fi
-
-# ------------------------------------------------------------------------------
-# BANMONTH
-# ------------------------------------------------------------------------------
-
-# Build weekday directories for current month (excluding weekends)
-month_prefix=$(date +"%Y%m")
-days_in_month=$(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)
-month_dirs=()
-for day_num in $(seq -w 1 "$days_in_month"); do
-    day_path="$REPORT_PATH/${month_prefix}${day_num}"
-    [ -d "$day_path" ] || continue
-    day_of_week=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num}" +%u)
-    [ "$day_of_week" -ge 6 ] && continue
-    month_dirs+=("$day_path")
-done
-
-if [ ${#month_dirs[@]} -eq 0 ]; then
-    clear_list "$BLOCK_LIST_MONTH"
-else
-    # Each reading decides, as in the week: a partial list would total only
-    # part of the month. Any failure clears the month, as the flow asks.
-    if ! report_files=$(list_lan_reports "${month_dirs[@]}"); then
-        log "WARNING: cannot read monthly reports -alert"
-        clear_list "$BLOCK_LIST_MONTH"
-    elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
-        awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
-        log "WARNING: cannot total monthly reports -alert"
-        clear_list "$BLOCK_LIST_MONTH"
-    elif ! over_limit_ips=$(echo "$user_totals" | perl -MMath::BigInt -lane '$sum{$F[0]} //= Math::BigInt->new(0); $sum{$F[0]} += $F[1]; END { print "$sum{$_}\t$_" for keys %sum }' | sort -k1,1); then
-        log "WARNING: cannot add up monthly totals -alert"
-        clear_list "$BLOCK_LIST_MONTH"
-    else
-        # Same reading as the day and the week, for the same reason.
-        allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
-        allow_rc=$?
-        if [ "$allow_rc" -gt 1 ]; then
-            log "WARNING: cannot read allow list -alert"
-            clear_list "$BLOCK_LIST_MONTH"
-        else
-            echo "$over_limit_ips" | quota_max="$max_bw_month" perl -MMath::BigInt -lane 'print $F[1] if Math::BigInt->new($F[0]) > Math::BigInt->new($ENV{quota_max})' | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_MONTH}.tmp"
-            pipe_status=("${PIPESTATUS[@]}")
-            if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -eq 0 ] \
-               && [ "${pipe_status[2]}" -le 1 ] && [ "${pipe_status[3]}" -eq 0 ] \
-               && [ "${pipe_status[4]}" -eq 0 ]; then
-                if ! { chmod 600 -- "${BLOCK_LIST_MONTH}.tmp" && mv -fT -- "${BLOCK_LIST_MONTH}.tmp" "$BLOCK_LIST_MONTH"; }; then
-                    log "WARNING: cannot publish monthly list -alert"
-                    rm -f "${BLOCK_LIST_MONTH}.tmp"
-                    clear_list "$BLOCK_LIST_MONTH"
-                fi
-            else
-                log "WARNING: cannot build monthly list -alert"
-                rm -f "${BLOCK_LIST_MONTH}.tmp"
-                clear_list "$BLOCK_LIST_MONTH"
-            fi
-        fi
-    fi
-fi
-
-month_count=$(wc -l < "$BLOCK_LIST_MONTH" 2>/dev/null || echo 0)
-if [ "$month_count" -gt 0 ]; then
-    while IFS= read -r blocked_ip; do
-        log "INFO: monthly blocked $blocked_ip"
-    done < "$BLOCK_LIST_MONTH"
-fi
-
-# ------------------------------------------------------------------------------
-# IPSET RULES
-# ------------------------------------------------------------------------------
-
-# Every preparation step decides whether the new set may be published. A
-# failed create or flush leaves bandata_new holding the previous contents,
-# and swapping that in would reinstate blocks that are no longer current.
-load_failed=$list_failed
-ipset -! create bandata hash:net family inet hashsize 1024 maxelem 65536 || {
-    load_failed=1
-    log "WARNING: cannot create ipset 'bandata' -alert"
-}
-ipset -! create bandata_new hash:net family inet hashsize 1024 maxelem 65536 || {
-    load_failed=1
-    log "WARNING: cannot create ipset 'bandata_new' -alert"
-}
-ipset -! flush bandata_new || {
-    load_failed=1
-    log "WARNING: cannot flush ipset 'bandata_new' -alert"
-}
-
-# Load IPs to bandata_new
-if ! all_bans=$(
-    {
-        for block_list in "$BLOCK_LIST_DAY" "$BLOCK_LIST_WEEK" "$BLOCK_LIST_MONTH"; do
-            if [ ! -e "$block_list" ]; then
-                log "WARNING: $(basename "$block_list") is missing -alert" >&2
-                exit 1
-            elif [ ! -f "$block_list" ]; then
-                log "WARNING: $(basename "$block_list") is not a regular file -alert" >&2
-                exit 1
-            elif [ ! -r "$block_list" ]; then
-                log "WARNING: $(basename "$block_list") is not readable -alert" >&2
-                exit 1
-            fi
-            cat -- "$block_list"
-            read_status=$?
-            if [ "$read_status" -ne 0 ]; then
-                log "WARNING: cannot read $(basename "$block_list"); cat exit $read_status -alert" >&2
-                exit 1
-            fi
-        done
-    } | $sort_ips | uniq
-    read_status=("${PIPESTATUS[@]}")
-    if [ "${read_status[1]}" -ne 0 ]; then
-        log "WARNING: quota IP sort failed; sort exit ${read_status[1]} -alert" >&2
-    fi
-    if [ "${read_status[2]}" -ne 0 ]; then
-        log "WARNING: quota IP deduplication failed; uniq exit ${read_status[2]} -alert" >&2
-    fi
-    (( read_status[0] == 0 && read_status[1] == 0 && read_status[2] == 0 ))
-); then
-    all_bans=""
-    load_failed=1
-fi
-
-if [ -n "$all_bans" ]; then
-    for banned_ip in $all_bans; do
-        [[ "$banned_ip" =~ $UH_IPV4 ]] || { log "WARNING: not an IPv4 '$banned_ip' -alert"; continue; }
-        ipset -exist add bandata_new "$banned_ip" || {
-            load_failed=1
-            log "WARNING: cannot add '$banned_ip' to bandata_new -alert"
-        }
-    done
-fi
-
-# Atomic swap: bandata_new replaces bandata with no window of empty set.
-# A client must not stay blocked because of a script or kernel failure.
-# When the new set cannot be published, every block is cleared instead.
-if [ "$load_failed" -ne 0 ]; then
-    log "WARNING: clearing all Bandata quota blocks -alert"
-    ipset flush bandata 2>/dev/null || true
-    ipset destroy bandata_new 2>/dev/null || true
-elif ipset swap bandata_new bandata; then
-    ipset destroy bandata_new
-else
-    log "WARNING: cannot activate new set, all blocks cleared -alert"
-    ipset flush bandata 2>/dev/null || true
-    ipset destroy bandata_new 2>/dev/null || true
-fi
-
 # Add a rule only when it is absent, and remember any failure.
-rules_failed=0
 iptables_rule() {
     iptables -C "$@" 2>/dev/null && return 0
     if ! iptables -A "$@"; then
@@ -687,62 +275,6 @@ iptables_insert() {
         log "WARNING: cannot insert rule in $chain -alert"
     fi
 }
-
-# Create dedicated chains if they don't exist. A second run finds them
-# already there, so only a real creation failure is worth reporting.
-for bandata_chain in BANDATA_FWD BANDATA_IN; do
-    iptables -L "$bandata_chain" -n >/dev/null 2>&1 \
-        || iptables -N "$bandata_chain" || {
-            rules_failed=1
-            log "WARNING: cannot create chain $bandata_chain -alert"
-        }
-    iptables -F "$bandata_chain" 2>/dev/null || {
-        rules_failed=1
-        log "WARNING: cannot flush chain $bandata_chain -alert"
-    }
-done
-
-# Jump into dedicated chains from FORWARD/INPUT position 1
-iptables_insert FORWARD -i "$LAN" -j BANDATA_FWD
-
-iptables_insert INPUT -i "$LAN" -j BANDATA_IN
-
-# DNS: only the resolvers in BANDATA_DNS
-for dns_ip in ${BANDATA_DNS//,/ }; do
-    for bandata_chain in BANDATA_IN BANDATA_FWD; do
-        iptables_rule "$bandata_chain" -m set --match-set bandata src -d "$dns_ip" -p udp --dport 53 \
-            -m length --length 0:128 \
-            -m hashlimit --hashlimit-name bandata-dns --hashlimit-upto 5/second --hashlimit-burst 20 \
-            --hashlimit-mode srcip -j ACCEPT
-    done
-done
-
-# Populate BANDATA_FWD (order matters within this chain only)
-iptables_rule BANDATA_FWD -m set --match-set bandata src -p tcp --dport 80 -j ACCEPT
-
-iptables_rule BANDATA_FWD -m set --match-set bandata src -j DROP
-
-# Populate BANDATA_IN
-iptables_rule BANDATA_IN -m set --match-set bandata src -p tcp --dport "$WARNING_PORT" -j ACCEPT
-
-iptables_rule BANDATA_IN -m set --match-set bandata src -j DROP
-
-# NAT redirect (PREROUTING is unaffected by the chain restructure)
-iptables_insert -t nat PREROUTING -i "$LAN" -m set --match-set bandata src -p tcp --dport 80 -j REDIRECT --to-port "$WARNING_PORT"
-
-# ------------------------------------------------------------------------------
-# WARNING PAGE
-# ------------------------------------------------------------------------------
-
-# Sync quota values from proxymon.env into warning.html
-# Values are delimited by HTML comments: <!-- bw-day --> ... <!-- /bw-day -->
-if [ -f "$WARNING_HTML" ]; then
-    sed -i \
-        -e "s#<!-- bw-day -->[^<]*<!-- /bw-day -->#<!-- bw-day -->${MAX_BANDWIDTH_DAY}<!-- /bw-day -->#" \
-        -e "s#<!-- bw-week -->[^<]*<!-- /bw-week -->#<!-- bw-week -->${MAX_BANDWIDTH_WEEK}<!-- /bw-week -->#" \
-        -e "s#<!-- bw-month -->[^<]*<!-- /bw-month -->#<!-- bw-month -->${MAX_BANDWIDTH_MONTH}<!-- /bw-month -->#" \
-        "$WARNING_HTML"
-fi
 
 # Generates realname.cfg and skipuser.cfg for Squidreports reports.
 # ACL format expected: a;MAC;IP;HOSTNAME;
@@ -885,6 +417,501 @@ update_squidreports_groups() {
         return 1
     fi
 }
+
+# ------------------------------------------------------------------------------
+# ENV
+# ------------------------------------------------------------------------------
+
+# PERMS
+# Owner and mode of every .env this script reads
+proxymon_env="/etc/proxymon/proxymon.env"
+env_specs=("$proxymon_env root:www-data 640")
+for env_spec in "${env_specs[@]}"; do
+    read -r env_path env_owner_want env_perms_want <<< "$env_spec"
+    if [ ! -f "$env_path" ]; then
+        log "ERROR: $(basename "$env_path") not found -abort"
+        exit 1
+    fi
+    env_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
+    env_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
+    if [[ "$env_owner" != "$env_owner_want" ]] \
+       || [[ "$env_perms" != "$env_perms_want" ]]; then
+        if chown "$env_owner_want" "$env_path" 2>/dev/null \
+           && chmod "$env_perms_want" "$env_path" 2>/dev/null; then
+            log "INFO: $(basename "$env_path") perms fixed -fixed"
+        else
+            log "ERROR: cannot fix $(basename "$env_path") perms -abort"
+            exit 1
+        fi
+    fi
+done
+unset env_specs env_spec env_path env_owner_want env_perms_want
+unset env_owner env_perms
+
+# LOAD_CONF
+# Read known key=value pairs from a config file, without sourcing it
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/proxymonenv.sh"
+
+# LOAD
+# Reads proxymon.env; a file that cannot be read aborts the run here
+load_proxymon_env "$proxymon_env" || { log "ERROR: cannot load proxymon.env -abort"; exit 1; }
+
+# KEY CHECK
+# Collect every failure first, then decide -- a single abort reports them all
+key_errors=()
+for env_key in RANGE WARNING_PORT LAN REPORT_IP_GLOB SQUIDREPORTS_DIR REPORT_PATH REALNAME_CFG \
+               SKIPUSERS_CFG ACL_PATH ACL_BANDATA_PATH \
+               ALLOW_LIST BLOCK_LIST_DAY BLOCK_LIST_WEEK BLOCK_LIST_MONTH \
+               WARNING_HTML BANDATA_HOTSPOT HOTSPOT_PATH UPDATE_REALNAME; do
+    if ! grep -q "^${env_key}=" "$proxymon_env"; then
+        key_errors+=("$env_key missing line")
+    elif [[ -z "${!env_key:-}" ]]; then
+        key_errors+=("$env_key not set")
+    elif [[ " SQUIDREPORTS_DIR REPORT_PATH REALNAME_CFG SKIPUSERS_CFG ACL_PATH ACL_BANDATA_PATH ALLOW_LIST BLOCK_LIST_DAY BLOCK_LIST_WEEK BLOCK_LIST_MONTH WARNING_HTML HOTSPOT_PATH " == *" $env_key "* ]] \
+         && [[ "${!env_key}" != /* || "${!env_key}" == / ]]; then
+        key_errors+=("$env_key invalid absolute path")
+    elif [ "$env_key" = RANGE ] && ! [[ "${!env_key}" =~ $UH_CIDR ]]; then
+        key_errors+=("$env_key invalid IPv4/prefix")
+    elif [ "$env_key" = WARNING_PORT ] && { checked_port="${!env_key}"; ! [[ "$checked_port" =~ $UH_UINT ]] || [ "${#checked_port}" -gt 5 ] || [ "$checked_port" -lt 1 ] || [ "$checked_port" -gt 65535 ]; }; then
+        key_errors+=("$env_key invalid port")
+    elif { [ "$env_key" = BANDATA_HOTSPOT ] || [ "$env_key" = UPDATE_REALNAME ]; } \
+        && ! [[ "${!env_key}" =~ $UH_BOOL ]]; then
+        key_errors+=("$env_key invalid boolean")
+    fi
+done
+# numfmt is the only parser that accepts the IEC forms the administrator
+# writes (500M, 1G, 1.5G), so it is also what validates them. An empty result
+# would otherwise be treated as a 0 limit, blocking the entire network.
+for env_key in MAX_BANDWIDTH_DAY MAX_BANDWIDTH_WEEK MAX_BANDWIDTH_MONTH; do
+    if ! grep -q "^${env_key}=" "$proxymon_env"; then
+        key_errors+=("$env_key missing line")
+    elif [[ -z "${!env_key:-}" ]]; then
+        key_errors+=("$env_key not set")
+    elif ! [[ "${!env_key}" =~ ^[0-9]+([.,][0-9]+)?[KMGT]$ ]] \
+        || ! quota_bytes=$(LC_ALL=C numfmt --from=iec "${!env_key/,/.}" 2>/dev/null) \
+        || [[ -z "$quota_bytes" ]]; then
+        key_errors+=("$env_key invalid size (e.g. 1G)")
+    elif ! uh_fits "$quota_bytes"; then
+        key_errors+=("$env_key exceeds the Bash integer range")
+    fi
+done
+# Resolvers that blocked clients may query; at most two, no default
+if ! grep -q "^BANDATA_DNS=" "$proxymon_env"; then
+    key_errors+=("BANDATA_DNS missing line")
+elif [[ -z "${BANDATA_DNS:-}" ]]; then
+    key_errors+=("BANDATA_DNS not set")
+elif ! [[ "$BANDATA_DNS" =~ $UH_DNS ]] || [[ "$BANDATA_DNS" == *,*,* ]]; then
+    key_errors+=("BANDATA_DNS invalid, expected 1-2 IPv4")
+fi
+if (( ${#key_errors[@]} > 0 )); then
+    for key_error in "${key_errors[@]}"; do
+        log "WARNING: $key_error -alert"
+    done
+    log "ERROR: ${#key_errors[@]} key(s) invalid in $(basename "$proxymon_env") -abort"
+    exit 1
+fi
+unset key_errors key_error env_key checked_port quota_bytes
+
+# LAN INTERFACE
+# LAN must name an interface that exists on this host
+if [ ! -e "/sys/class/net/$LAN" ]; then
+    log "ERROR: interface '$LAN' does not exist -abort"
+    exit 1
+fi
+# LAN REPORTS
+# Match report filenames against both the configured pattern and IPv4 network
+report_network="${RANGE%/*}"
+report_prefix="${RANGE#*/}"
+IFS=. read -r report_octet_1 report_octet_2 report_octet_3 report_octet_4 <<< "$report_network"
+report_mask=$(( (0xFFFFFFFF << (32 - report_prefix)) & 0xFFFFFFFF ))
+report_network_int=$(( ((report_octet_1 << 24) + (report_octet_2 << 16) + (report_octet_3 << 8) + report_octet_4) & report_mask ))
+
+# Byte forms of the three limits, derived from keys KEY CHECK already validated
+max_bw_day=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_DAY/,/.}")
+max_bw_week=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_WEEK/,/.}")
+max_bw_month=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_MONTH/,/.}")
+
+# ------------------------------------------------------------------------------
+# MAIN
+# ------------------------------------------------------------------------------
+
+echo "$(date '+%Y-%m-%d %H:%M:%S') INFO: bandata start..."
+
+# PREFLIGHT CHECKS
+# Self-heal: remove orphaned .tmp files left by a previous run that failed
+# between the write and the mv (no -e/trap in this script to catch that).
+for stale_file in "$BLOCK_LIST_DAY.tmp" "$BLOCK_LIST_WEEK.tmp" "$BLOCK_LIST_MONTH.tmp"; do
+    if [ -f "$stale_file" ]; then
+        log "WARNING: removing orphaned $(basename "$stale_file") -alert"
+        rm -f "$stale_file"
+    fi
+done
+
+# today
+today_dow=$(date +"%u")
+# reorganize IP
+sort_ips="sort -t . -k 1,1n -k 2,2n -k 3,3n -k 4,4n"
+# A list that cannot be cleared keeps the previous blocks, so that failure must
+# reach the set. The mark is read where load_failed starts, further below.
+list_failed=0
+
+# FILESYSTEM LAYOUT
+# Create folders if they don't exist
+acl_prepare "$ACL_PATH" 700 600
+acl_prepare "$ACL_BANDATA_PATH" 700 600 "$ALLOW_LIST" \
+    "$BLOCK_LIST_DAY" "$BLOCK_LIST_WEEK" "$BLOCK_LIST_MONTH"
+
+# Check UHM's current mode before consuming its voucher ACL.
+if [ "$BANDATA_HOTSPOT" = true ] &&
+    { [ ! -f "$HOTSPOT_PATH/uhm.env" ] ||
+      [ ! -f "$HOTSPOT_PATH/acl/uhm-auth.txt" ] ||
+      ! grep -qxF 'UNIFI_HOTSPOT_ENABLED=true' "$HOTSPOT_PATH/uhm.env"; }; then
+    BANDATA_HOTSPOT=false
+fi
+
+# ------------------------------------------------------------------------------
+# BANDAY
+# ------------------------------------------------------------------------------
+
+# path to day report
+day_logs_dir=$REPORT_PATH/$(date +"%Y%m%d")
+# bandata day rule
+if [[ "$today_dow" -eq 6 || "$today_dow" -eq 7 ]]; then
+    clear_list "$BLOCK_LIST_DAY"
+else
+    if [ ! -d "$day_logs_dir" ]; then
+        clear_list "$BLOCK_LIST_DAY"
+    else
+        tmp_day=$(mktemp)
+        subshell_ok=0
+        (
+            cd "$day_logs_dir" || { log "WARNING: cannot cd into $day_logs_dir -alert" >&2; exit 1; }
+            shopt -s nullglob
+            for report_file in $REPORT_IP_GLOB; do
+                report_in_lan "$report_file" || continue
+                # A failing awk can still print a partial total, so its status
+                # decides. Ending the subshell clears the day, as the flow asks.
+                user_bytes=$(awk '$1=="total:" {print $2}' "$report_file") || {
+                    log "WARNING: cannot read $report_file -alert" >&2
+                    exit 1
+                }
+                if [[ "$user_bytes" =~ $UH_UINT ]]; then
+                    if ! uh_fits "$user_bytes" || (( user_bytes > max_bw_day )); then
+                        echo "$report_file"
+                    fi
+                elif [ -n "$user_bytes" ]; then
+                    log "WARNING: invalid total in $report_file -alert" >&2
+                fi
+            done
+            exit 0
+        ) > "$tmp_day" && subshell_ok=1
+
+        if [ "$subshell_ok" -eq 1 ]; then
+            # The exclusions are read in an assignment, because a process
+            # substitution hides its own failure. A partial read would turn an
+            # exempt address into a block. grep 1 means no blank line removed.
+            allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
+            allow_rc=$?
+            if [ "$allow_rc" -gt 1 ]; then
+                log "WARNING: cannot read allow list -alert"
+                clear_list "$BLOCK_LIST_DAY"
+            else
+                grep -wvFf <(printf '%s\n' "$allow_ips") "$tmp_day" | $sort_ips | uniq > "${BLOCK_LIST_DAY}.tmp"
+                pipe_status=("${PIPESTATUS[@]}")
+                if [ "${pipe_status[0]}" -le 1 ] && [ "${pipe_status[1]}" -eq 0 ] && [ "${pipe_status[2]}" -eq 0 ]; then
+                    if ! { chmod 600 -- "${BLOCK_LIST_DAY}.tmp" && mv -fT -- "${BLOCK_LIST_DAY}.tmp" "$BLOCK_LIST_DAY"; }; then
+                        log "WARNING: cannot publish daily list -alert"
+                        rm -f "${BLOCK_LIST_DAY}.tmp"
+                        clear_list "$BLOCK_LIST_DAY"
+                    fi
+                else
+                    log "WARNING: cannot build daily list -alert"
+                    rm -f "${BLOCK_LIST_DAY}.tmp"
+                    clear_list "$BLOCK_LIST_DAY"
+                fi
+            fi
+        else
+            log "WARNING: cannot read day reports -alert"
+            clear_list "$BLOCK_LIST_DAY"
+        fi
+        rm -f "$tmp_day"
+    fi
+
+    day_count=$(wc -l < "$BLOCK_LIST_DAY" 2>/dev/null || echo 0)
+    if [ "$day_count" -gt 0 ]; then
+        while IFS= read -r blocked_ip; do
+            log "INFO: daily blocked $blocked_ip"
+        done < "$BLOCK_LIST_DAY"
+    fi
+fi
+
+# ------------------------------------------------------------------------------
+# BANWEEK
+# ------------------------------------------------------------------------------
+
+# weekly MON-FRI
+# note: uses GNU date (coreutils) relative-date syntax ("last monday",
+# "+1 month -1 day"). Not portable to BSD/macOS date. This project
+# targets Linux only (already requires ipset/iptables).
+
+if [ "$today_dow" -eq 1 ]; then
+    week_dirs=()
+    for weekday_offset in {0..4}; do
+        day_dir="$REPORT_PATH/$(date -d "last week monday +$weekday_offset days" +'%Y%m%d')"
+        [ -d "$day_dir" ] && week_dirs+=("$day_dir")
+    done
+
+    if [ ${#week_dirs[@]} -eq 0 ]; then
+        clear_list "$BLOCK_LIST_WEEK"
+    else
+        # Each reading decides, because a partial list would total only part of
+        # the week. Any failure clears the week, as the flow asks.
+        if ! report_files=$(list_lan_reports "${week_dirs[@]}"); then
+            log "WARNING: cannot read weekly reports -alert"
+            clear_list "$BLOCK_LIST_WEEK"
+        elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
+            awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
+            log "WARNING: cannot total weekly reports -alert"
+            clear_list "$BLOCK_LIST_WEEK"
+        elif ! over_limit_ips=$(ips_over_quota "$max_bw_week" <<< "$user_totals"); then
+            log "WARNING: cannot add up weekly totals -alert"
+            clear_list "$BLOCK_LIST_WEEK"
+        else
+            # Same reading as the day: the exclusions cannot come from a process
+            # substitution, whose failure the pipeline never sees.
+            allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
+            allow_rc=$?
+            if [ "$allow_rc" -gt 1 ]; then
+                log "WARNING: cannot read allow list -alert"
+                clear_list "$BLOCK_LIST_WEEK"
+            else
+                printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
+                pipe_status=("${PIPESTATUS[@]}")
+                if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
+                   && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
+                    if ! { chmod 600 -- "${BLOCK_LIST_WEEK}.tmp" && mv -fT -- "${BLOCK_LIST_WEEK}.tmp" "$BLOCK_LIST_WEEK"; }; then
+                        log "WARNING: cannot publish weekly list -alert"
+                        rm -f "${BLOCK_LIST_WEEK}.tmp"
+                        clear_list "$BLOCK_LIST_WEEK"
+                    fi
+                else
+                    log "WARNING: cannot build weekly list -alert"
+                    rm -f "${BLOCK_LIST_WEEK}.tmp"
+                    clear_list "$BLOCK_LIST_WEEK"
+                fi
+            fi
+        fi
+    fi
+
+    week_count=$(wc -l < "$BLOCK_LIST_WEEK" 2>/dev/null || echo 0)
+    if [ "$week_count" -gt 0 ]; then
+        while IFS= read -r blocked_ip; do
+            log "INFO: weekly blocked $blocked_ip"
+        done < "$BLOCK_LIST_WEEK"
+    fi
+fi
+
+# ------------------------------------------------------------------------------
+# BANMONTH
+# ------------------------------------------------------------------------------
+
+# Build weekday directories for current month (excluding weekends)
+month_prefix=$(date +"%Y%m")
+days_in_month=$(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)
+month_dirs=()
+for day_num in $(seq -w 1 "$days_in_month"); do
+    day_path="$REPORT_PATH/${month_prefix}${day_num}"
+    [ -d "$day_path" ] || continue
+    day_of_week=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num}" +%u)
+    [ "$day_of_week" -ge 6 ] && continue
+    month_dirs+=("$day_path")
+done
+
+if [ ${#month_dirs[@]} -eq 0 ]; then
+    clear_list "$BLOCK_LIST_MONTH"
+else
+    # Each reading decides, as in the week: a partial list would total only
+    # part of the month. Any failure clears the month, as the flow asks.
+    if ! report_files=$(list_lan_reports "${month_dirs[@]}"); then
+        log "WARNING: cannot read monthly reports -alert"
+        clear_list "$BLOCK_LIST_MONTH"
+    elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
+        awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
+        log "WARNING: cannot total monthly reports -alert"
+        clear_list "$BLOCK_LIST_MONTH"
+    elif ! over_limit_ips=$(ips_over_quota "$max_bw_month" <<< "$user_totals"); then
+        log "WARNING: cannot add up monthly totals -alert"
+        clear_list "$BLOCK_LIST_MONTH"
+    else
+        # Same reading as the day and the week, for the same reason.
+        allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
+        allow_rc=$?
+        if [ "$allow_rc" -gt 1 ]; then
+            log "WARNING: cannot read allow list -alert"
+            clear_list "$BLOCK_LIST_MONTH"
+        else
+            printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_MONTH}.tmp"
+            pipe_status=("${PIPESTATUS[@]}")
+            if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
+               && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
+                if ! { chmod 600 -- "${BLOCK_LIST_MONTH}.tmp" && mv -fT -- "${BLOCK_LIST_MONTH}.tmp" "$BLOCK_LIST_MONTH"; }; then
+                    log "WARNING: cannot publish monthly list -alert"
+                    rm -f "${BLOCK_LIST_MONTH}.tmp"
+                    clear_list "$BLOCK_LIST_MONTH"
+                fi
+            else
+                log "WARNING: cannot build monthly list -alert"
+                rm -f "${BLOCK_LIST_MONTH}.tmp"
+                clear_list "$BLOCK_LIST_MONTH"
+            fi
+        fi
+    fi
+fi
+
+month_count=$(wc -l < "$BLOCK_LIST_MONTH" 2>/dev/null || echo 0)
+if [ "$month_count" -gt 0 ]; then
+    while IFS= read -r blocked_ip; do
+        log "INFO: monthly blocked $blocked_ip"
+    done < "$BLOCK_LIST_MONTH"
+fi
+
+# ------------------------------------------------------------------------------
+# IPSET RULES
+# ------------------------------------------------------------------------------
+
+# Every preparation step decides whether the new set may be published. A
+# failed create or flush leaves bandata_new holding the previous contents,
+# and swapping that in would reinstate blocks that are no longer current.
+load_failed=$list_failed
+ipset -! create bandata hash:net family inet hashsize 1024 maxelem 65536 || {
+    load_failed=1
+    log "WARNING: cannot create ipset 'bandata' -alert"
+}
+ipset -! create bandata_new hash:net family inet hashsize 1024 maxelem 65536 || {
+    load_failed=1
+    log "WARNING: cannot create ipset 'bandata_new' -alert"
+}
+ipset -! flush bandata_new || {
+    load_failed=1
+    log "WARNING: cannot flush ipset 'bandata_new' -alert"
+}
+
+# Load IPs to bandata_new
+if ! all_bans=$(
+    {
+        for block_list in "$BLOCK_LIST_DAY" "$BLOCK_LIST_WEEK" "$BLOCK_LIST_MONTH"; do
+            if [ ! -e "$block_list" ]; then
+                log "WARNING: $(basename "$block_list") is missing -alert" >&2
+                exit 1
+            elif [ ! -f "$block_list" ]; then
+                log "WARNING: $(basename "$block_list") is not a regular file -alert" >&2
+                exit 1
+            elif [ ! -r "$block_list" ]; then
+                log "WARNING: $(basename "$block_list") is not readable -alert" >&2
+                exit 1
+            fi
+            cat -- "$block_list"
+            read_status=$?
+            if [ "$read_status" -ne 0 ]; then
+                log "WARNING: cannot read $(basename "$block_list"); cat exit $read_status -alert" >&2
+                exit 1
+            fi
+        done
+    } | $sort_ips | uniq
+    read_status=("${PIPESTATUS[@]}")
+    if [ "${read_status[1]}" -ne 0 ]; then
+        log "WARNING: quota IP sort failed; sort exit ${read_status[1]} -alert" >&2
+    fi
+    if [ "${read_status[2]}" -ne 0 ]; then
+        log "WARNING: quota IP deduplication failed; uniq exit ${read_status[2]} -alert" >&2
+    fi
+    (( read_status[0] == 0 && read_status[1] == 0 && read_status[2] == 0 ))
+); then
+    all_bans=""
+    load_failed=1
+fi
+
+if [ -n "$all_bans" ]; then
+    for banned_ip in $all_bans; do
+        [[ "$banned_ip" =~ $UH_IPV4 ]] || { log "WARNING: not an IPv4 '$banned_ip' -alert"; continue; }
+        ipset -exist add bandata_new "$banned_ip" || {
+            load_failed=1
+            log "WARNING: cannot add '$banned_ip' to bandata_new -alert"
+        }
+    done
+fi
+
+# Atomic swap: bandata_new replaces bandata with no window of empty set.
+# A client must not stay blocked because of a script or kernel failure.
+# When the new set cannot be published, every block is cleared instead.
+if [ "$load_failed" -ne 0 ]; then
+    log "WARNING: clearing all Bandata quota blocks -alert"
+    ipset flush bandata 2>/dev/null || true
+    ipset destroy bandata_new 2>/dev/null || true
+elif ipset swap bandata_new bandata; then
+    ipset destroy bandata_new
+else
+    log "WARNING: cannot activate new set, all blocks cleared -alert"
+    ipset flush bandata 2>/dev/null || true
+    ipset destroy bandata_new 2>/dev/null || true
+fi
+
+rules_failed=0
+# Create dedicated chains if they don't exist. A second run finds them
+# already there, so only a real creation failure is worth reporting.
+for bandata_chain in BANDATA_FWD BANDATA_IN; do
+    iptables -L "$bandata_chain" -n >/dev/null 2>&1 \
+        || iptables -N "$bandata_chain" || {
+            rules_failed=1
+            log "WARNING: cannot create chain $bandata_chain -alert"
+        }
+    iptables -F "$bandata_chain" 2>/dev/null || {
+        rules_failed=1
+        log "WARNING: cannot flush chain $bandata_chain -alert"
+    }
+done
+
+# Jump into dedicated chains from FORWARD/INPUT position 1
+iptables_insert FORWARD -i "$LAN" -j BANDATA_FWD
+
+iptables_insert INPUT -i "$LAN" -j BANDATA_IN
+
+# DNS: only the resolvers in BANDATA_DNS
+for dns_ip in ${BANDATA_DNS//,/ }; do
+    for bandata_chain in BANDATA_IN BANDATA_FWD; do
+        iptables_rule "$bandata_chain" -m set --match-set bandata src -d "$dns_ip" -p udp --dport 53 \
+            -m length --length 0:128 \
+            -m hashlimit --hashlimit-name bandata-dns --hashlimit-upto 5/second --hashlimit-burst 20 \
+            --hashlimit-mode srcip -j ACCEPT
+    done
+done
+
+# Populate BANDATA_FWD (order matters within this chain only)
+iptables_rule BANDATA_FWD -m set --match-set bandata src -p tcp --dport 80 -j ACCEPT
+
+iptables_rule BANDATA_FWD -m set --match-set bandata src -j DROP
+
+# Populate BANDATA_IN
+iptables_rule BANDATA_IN -m set --match-set bandata src -p tcp --dport "$WARNING_PORT" -j ACCEPT
+
+iptables_rule BANDATA_IN -m set --match-set bandata src -j DROP
+
+# NAT redirect (PREROUTING is unaffected by the chain restructure)
+iptables_insert -t nat PREROUTING -i "$LAN" -m set --match-set bandata src -p tcp --dport 80 -j REDIRECT --to-port "$WARNING_PORT"
+
+# ------------------------------------------------------------------------------
+# WARNING PAGE
+# ------------------------------------------------------------------------------
+
+# Sync quota values from proxymon.env into warning.html
+# Values are delimited by HTML comments: <!-- bw-day --> ... <!-- /bw-day -->
+if [ -f "$WARNING_HTML" ]; then
+    sed -i \
+        -e "s#<!-- bw-day -->[^<]*<!-- /bw-day -->#<!-- bw-day -->${MAX_BANDWIDTH_DAY}<!-- /bw-day -->#" \
+        -e "s#<!-- bw-week -->[^<]*<!-- /bw-week -->#<!-- bw-week -->${MAX_BANDWIDTH_WEEK}<!-- /bw-week -->#" \
+        -e "s#<!-- bw-month -->[^<]*<!-- /bw-month -->#<!-- bw-month -->${MAX_BANDWIDTH_MONTH}<!-- /bw-month -->#" \
+        "$WARNING_HTML"
+fi
 
 # ------------------------------------------------------------------------------
 # UPDATE

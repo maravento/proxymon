@@ -1,7 +1,5 @@
 # Squidreports fr language resource
 # FILE: squidreports/lang/fr.lng
-MSG_CODEPAGE=ISO-8859-1
-MSG_%BYTES=%OCTETS
 MSG_ACCESSED_SITE=Site(s) Accédé(s)
 MSG_AVERAGE=Moyenne
 MSG_BIG_FILE_DOWNLOAD_REPORT=Rapport des Gros Fichiers Downloadés
@@ -31,8 +29,6 @@ MSG_TIME_LINK=[T]
 MSG_URL=URL
 MSG_UPDATE=Rafraîchir
 MSG_USER=Utilisateur
-MSG_USER_WHO_USE_SITE=Utilisateurs ayant visité le site
-MSG_USERID=USERID
 MSG_USERS=Utilisateurs
 MSG_WHO=qui
 MSG_WHOLE=Tout

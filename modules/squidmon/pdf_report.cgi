@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidmon - pdf report
 # FILE: squidmon/pdf_report.cgi
-# pdf_report.cgi
 use strict;
 use warnings;
 use File::Basename ();
@@ -42,50 +41,28 @@ eval {
     %stats = (total_requests => 0, blocked_requests => 0, allowed_requests => 0);
 
     if (!-f $log_file) {
-        print "<p><strong>Squid log file not found:</strong> <code>$log_file</code></p>";
+        print "<p><strong>Squid log file not found:</strong> <code>" . escape_html($log_file) . "</code></p>";
         return;
     }
 
     # Read the last lines of the log
-    my @log_lines = ();
-    if (open(my $fh, '<', $log_file)) {
-        # Read file in reverse to get last N lines efficiently
-        seek($fh, 0, 2);
-        my $file_size = tell($fh);
-        my $chunk_size = 8192;
-        my $buffer = '';
-        my $lines_found = 0;
-
-        while ($file_size > 0 && $lines_found < $max_lines) {
-            my $read_size = $chunk_size;
-            $read_size = $file_size if $file_size < $chunk_size;
-            $file_size -= $read_size;
-
-            seek($fh, $file_size, 0);
-            read($fh, my $chunk, $read_size);
-            $buffer = $chunk . $buffer;
-
-            my @lines = split(/\n/, $buffer);
-            $buffer = shift(@lines) if $file_size > 0;
-
-            unshift(@log_lines, @lines);
-            $lines_found = scalar(@log_lines);
-        }
-        close($fh);
-
-        # Keep only last N lines
-        @log_lines = splice(@log_lines, -$max_lines) if $max_lines > 0 && scalar(@log_lines) > $max_lines;
-    }
+    my @log_lines = read_current_log($log_file, $max_lines);
     # A short current log, as right after a rotation, is completed with the last rotation
     if ($max_lines > 0 && scalar(@log_lines) < $max_lines) {
         unshift(@log_lines, read_last_lines("$log_file.1", $max_lines - scalar(@log_lines)));
     }
 
+    # Range of the lines read: when the oldest is newer than the threshold,
+    # the period is only partly covered and the title says so
+    my ($oldest_read, $first_used, $last_used);
     foreach my $line (@log_lines) {
         next unless $line =~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(https?:\/\/)?([^\s\/]+)([^\s]*)/;
 
         my ($timestamp, $client, $action_code, $domain) = ($1, $2, $3, $5);
+        $oldest_read = $timestamp if !defined $oldest_read || $timestamp < $oldest_read;
         next if $timestamp < $time_threshold;
+        $first_used = $timestamp if !defined $first_used || $timestamp < $first_used;
+        $last_used  = $timestamp if !defined $last_used  || $timestamp > $last_used;
         next if $specific_client && $client ne $specific_client;
 
         $stats{total_requests}++;
@@ -133,9 +110,19 @@ HTMLHEAD
                    : ($time_range == 168) ? "Last 7 Days"
                    : ($time_range == 720) ? "Last 30 Days"
                    : "Last $time_range Hours";
+    if (defined $oldest_read && $oldest_read > $time_threshold) {
+        # English month names, like the rest of the report, whatever the server locale
+        my @months = qw(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec);
+        my $short_date = sub {
+            my @t = localtime($_[0]);
+            return sprintf('%02d %s %02d:%02d', $t[3], $months[$t[4]], $t[2], $t[1]);
+        };
+        $time_label .= ' — data only from ' . $short_date->($first_used)
+            . ' to ' . $short_date->($last_used);
+    }
 
     if ($specific_client) {
-        print "<h1>Proxy Monitor - Client Traffic Report: " . html_escape_pdf($specific_client) . "</h1>";
+        print "<h1>Proxy Monitor - Client Traffic Report: " . escape_html($specific_client) . "</h1>";
     } else {
         print "<h1>Proxy Monitor - Traffic Report</h1>";
     }
@@ -148,10 +135,10 @@ HTMLHEAD
 
     print "<div class='summary'>";
     print "<h2>📊 Traffic Summary</h2>";
-    print "<p><strong>Total Requests:</strong> <span class='traffic'>" . format_number_pdf($stats{total_requests}) . "</span></p>";
-    print "<p><strong>Allowed:</strong> <span class='allowed'>" . format_number_pdf($stats{allowed_requests}) . " ($allowed_p%)</span></p>";
-    print "<p><strong>Blocked:</strong> <span class='blocked'>" . format_number_pdf($stats{blocked_requests}) . " ($blocked_p%)</span></p>";
-    print "<p><strong>Unique Clients:</strong> " . format_number_pdf(scalar keys %client_traffic) . "</p>";
+    print "<p><strong>Total Requests:</strong> <span class='traffic'>" . format_number($stats{total_requests}) . "</span></p>";
+    print "<p><strong>Allowed:</strong> <span class='allowed'>" . format_number($stats{allowed_requests}) . " ($allowed_p%)</span></p>";
+    print "<p><strong>Blocked:</strong> <span class='blocked'>" . format_number($stats{blocked_requests}) . " ($blocked_p%)</span></p>";
+    print "<p><strong>Unique Clients:</strong> " . format_number(scalar keys %client_traffic) . "</p>";
     print "</div>";
 
     print "<div class='no-print' style='background:#ffeb3b;padding:10px;border-radius:5px;'>";
@@ -167,7 +154,7 @@ HTMLHEAD
         my $a = $domain_stats{$domain}{Allowed} || 0;
         my $b = $domain_stats{$domain}{Blocked} || 0;
         my $c = scalar keys %{$domain_stats{$domain}{clients}||{}};
-        print "<tr><td>".html_escape_pdf($domain)."</td><td>".format_number_pdf($t)."</td><td class='allowed'>".format_number_pdf($a)."</td><td class='blocked'>".format_number_pdf($b)."</td><td>$c</td></tr>";
+        print "<tr><td>".escape_html($domain)."</td><td>".format_number($t)."</td><td class='allowed'>".format_number($a)."</td><td class='blocked'>".format_number($b)."</td><td>$c</td></tr>";
     }
     print "</table>";
 
@@ -179,7 +166,7 @@ HTMLHEAD
         my $a = $hourly_stats{$hour}{Allowed} || 0;
         my $b = $hourly_stats{$hour}{Blocked} || 0;
         my $rate = $t > 0 ? sprintf("%.1f", ($b/$t)*100) : "0.0";
-        print "<tr><td>$hour:00 - $hour:59</td><td>".format_number_pdf($t)."</td><td class='allowed'>".format_number_pdf($a)."</td><td class='blocked'>".format_number_pdf($b)."</td><td>$rate%</td></tr>";
+        print "<tr><td>$hour:00 - $hour:59</td><td>".format_number($t)."</td><td class='allowed'>".format_number($a)."</td><td class='blocked'>".format_number($b)."</td><td>$rate%</td></tr>";
     }
     print "</table>";
 
@@ -193,7 +180,7 @@ HTMLHEAD
         my $a = $client_traffic{$client}{Allowed} || 0;
         my $b = $client_traffic{$client}{Blocked} || 0;
         my $rate = $t > 0 ? sprintf("%.1f", ($b/$t)*100) : "0.0";
-        print "<tr><td>".html_escape_pdf($client)."</td><td>".format_number_pdf($t)."</td><td class='allowed'>".format_number_pdf($a)."</td><td class='blocked'>".format_number_pdf($b)."</td><td>$rate%</td></tr>";
+        print "<tr><td>".escape_html($client)."</td><td>".format_number($t)."</td><td class='allowed'>".format_number($a)."</td><td class='blocked'>".format_number($b)."</td><td>$rate%</td></tr>";
     }
     print "</table></body></html>";
 
@@ -201,23 +188,5 @@ HTMLHEAD
 
 if ($@) {
     print "<h3 style='color:red;'>Error generating report: $@</h3>";
-}
-
-sub format_number_pdf {
-    my ($num) = @_;
-    $num ||= 0;
-    $num =~ s/(\d)(?=(\d{3})+(?!\d))/$1,/g;
-    return $num;
-}
-
-sub html_escape_pdf {
-    my ($s) = @_;
-    return '' unless defined $s;
-    $s =~ s/&/&amp;/g;
-    $s =~ s/</&lt;/g;
-    $s =~ s/>/&gt;/g;
-    $s =~ s/"/&quot;/g;
-    $s =~ s/'/&#39;/g;
-    return $s;
 }
 

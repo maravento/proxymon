@@ -78,8 +78,6 @@ restore_tmp=""
 # FUNCTIONS
 # ------------------------------------------------------------------------------
 
-# Monthly is the floor, not a recommendation: it exists so an untouched
-# system still has a recent copy. Run it by hand before any change.
 # CRON_D
 # Replace one task; retain other project tasks and serialize writers.
 cron_d_set() (
@@ -117,6 +115,8 @@ cron_d_set() (
     fi
 )
 
+# Monthly is the floor, not a recommendation: it exists so an untouched
+# system still has a recent copy. Run it by hand before any change.
 register_cron() {
     # Deploy self first: the cron entry must point at a path that exists,
     # whether this ran from the repo or from its final location.
@@ -154,6 +154,7 @@ prune_backups() {
         log "ERROR: BACKUP_DIR must be $backup_dir -abort"
         exit 1
     fi
+    local backup_pattern retention_ok
     backup_pattern=".*/pmbk_[0-9]{8}_[0-9]{6}[.]zip"
     retention_ok=1
     find "$backup_dir" -mindepth 1 -maxdepth 1 -regextype posix-extended \
@@ -170,10 +171,16 @@ do_backup() {
         exit 1
     fi
 
-    local php_version=""
+    local php_version="" backup_item backup_part backup_zip progress_pid
+    local zip_output zip_status
+    local -a backup_list
     if command -v php >/dev/null 2>&1; then
-        php_version=$(php -r \
-            'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null || true)
+        # First line of php -v: "PHP 8.3.6 (cli) ..."; keep major.minor
+        php_version=$(php -v 2>/dev/null || true)
+        php_version="${php_version%%$'\n'*}"
+        php_version="${php_version#PHP }"
+        php_version="${php_version%%-*}"
+        php_version=$(cut -d. -f1-2 <<< "${php_version%% *}")
     fi
 
     # Project files and relevant system configuration are listed explicitly
@@ -221,6 +228,7 @@ do_backup() {
     # Build under a .part name so zip always starts from nothing, and so a failed
     # run can only ever delete its own work. The archive takes its final name once
     # zip has succeeded, which also keeps the retention glob from seeing a partial.
+    backup_zip="${backup_dir}/pmbk_$(date +%Y%m%d_%H%M%S).zip"
     while [[ -e "$backup_zip" || -L "$backup_zip" \
           || -e "${backup_zip}.part" || -L "${backup_zip}.part" ]]; do
         sleep 1
@@ -242,9 +250,9 @@ do_backup() {
                 cat -- "$zip_output" >&2
                 rm -f -- "$zip_output"
             ' EXIT
-            zip -r -q -y "$backup_part" "${backup_list[@]}" >"$zip_output" 2>&1
+            zip -MM -r -q -y "$backup_part" "${backup_list[@]}" >"$zip_output" 2>&1
         else
-            zip -r -q -y "$backup_part" "${backup_list[@]}"
+            zip -MM -r -q -y "$backup_part" "${backup_list[@]}"
         fi
     ); then
         trap - INT
@@ -312,6 +320,7 @@ drop_current() {
 do_restore() {
     local copies=() entries=() copy_name stamp choice confirm entry i stage
     local allowed_path allowed_paths=() restore_item port
+    local key_errors=()
 
     if [[ ! -t 0 ]]; then
         log "ERROR: restore needs an interactive terminal -abort"
@@ -502,7 +511,7 @@ do_restore() {
 
     if ! apache2ctl configtest >/dev/null 2>&1; then
         log "ERROR: [1/2] Apache rejects the configuration of this backup"
-        log "ERROR: [2/2] run --restore and pick the newest one -abort"
+        log "ERROR: [2/2] run --restore with a known good backup -abort"
         exit 1
     fi
     # A failed update leaves apache2 stopped
@@ -598,10 +607,12 @@ if (( ${#key_errors[@]} > 0 )); then
 fi
 unset key_errors key_error
 
-backup_zip="${backup_dir}/pmbk_$(date +%Y%m%d_%H%M%S).zip"
 installed_path="${CONFIG_DIR:-}/tools/$(basename "$0")"
 
-# Start
+# ------------------------------------------------------------------------------
+# ACTIONS
+# ------------------------------------------------------------------------------
+
 case "${1:-}" in
     --install)
         log "INFO: pmbk start..."

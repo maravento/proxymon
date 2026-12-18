@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidreports - check setup
 # FILE: squidreports/check-setup.pl
-# check-setup.pl
 
 print "Squidreports Config Checker, (c) 2005-9 Sergey Erokhin GNU GPL\n\n";
 
@@ -149,9 +148,10 @@ sub CheckLogType($) {
 		$warning="log file is empty!, can't check log file format !!!!!\n";
 	}
 	
-    if ( $detected != $squidlogtype ) {
+    # -1: nothing detected (empty log); the warning below already says so
+    if ( $detected >= 0 && $detected != $squidlogtype ) {
 		print "WARNING: \$squidlogtype=$squidlogtype in squidreports.cfg, it's mean expected log type is '$LogName[$squidlogtype]'\n";
-        print "WARNING: but your access.log look like `$type`, please correct config file -> `\$squidlogtype=$detected`\n";
+        print "WARNING: but your access.log look like `$LogName[$detected]`, please correct config file -> `\$squidlogtype=$detected`\n";
 		$ret=1;
     }
     if ( $warning ne "" ) { $ret=1;print "WARNING: $warning\n"};

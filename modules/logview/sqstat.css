@@ -1,7 +1,9 @@
 /*
  * SqStat light theme
  * FILE: logview/sqstat.css
- "connections" table */
+ */
+
+/* "connections" table */
 html:not(.dark) TABLE.result {
 	border:1px solid #ccccdd;border-collapse:collapse;
 }
@@ -36,36 +38,11 @@ html:not(.dark) DIV.header {
 	border:3px solid #ccccdd;margin-bottom:10px;padding:3px;
 	font-family: Verdana;font-size:12pt;
 }
-html:not(.dark) .copyleft, html:not(.dark) SELECT {
+html:not(.dark) SELECT {
 	font-family: Verdana;font-size:10px;
-}
-html:not(.dark) .copyleft A {
-	text-decoration:none
-}
-html:not(.dark) .copyleft A:HOVER {
-	text-decoration:underline
 }
 html:not(.dark) FORM {
 	margin:0;padding:0;
-}
-
-html:not(.dark) #dhtmltooltip {
-	position: absolute;
-	/* width: 350px; */
-	border: 2px solid black;
-	padding: 2px;
-	background-color: lightyellow;
-	visibility: hidden; 
-	z-index: 100;
-	font-family: Verdana; font-size: 10px;
-}
-
-
-html:not(.dark) #dhtmlpointer {
-	position:absolute;
-	left: -300px;
-	z-index: 101;
-	visibility: hidden;
 }
 
 html:not(.dark) .live-controls { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 16px; }

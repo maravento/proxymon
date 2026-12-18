@@ -1,7 +1,6 @@
 #!/usr/bin/perl
 # Squidreports - globalsearch
 # FILE: squidreports/globalsearch.cgi
-# globalsearch.cgi
 use strict;
 use warnings;
 use CGI ':standard';
@@ -146,7 +145,9 @@ if (!@results) {
     print "<div class='alert alert-warning'><i class='fa fa-search'></i> No results found for: <strong>" . escapeHtml($query) . "</strong> in <strong>$elapsed_ms ms</strong></div>";
 } else {
     my $count = scalar(@results);
-    print "<div class='alert alert-success'><i class='fa fa-check-circle'></i> Found <strong>$count</strong> result(s) in <strong>$elapsed_ms ms</strong></div>";
+    my $max_rows = 200;
+    my $cap_note = $count > $max_rows ? ". Showing the $max_rows most recent." : '';
+    print "<div class='alert alert-success'><i class='fa fa-check-circle'></i> Found <strong>$count</strong> result(s) in <strong>$elapsed_ms ms</strong>$cap_note</div>";
 
     print "<table class='table table-striped table-bordered table-hover'>";
     print "<thead><tr class='info'>";
@@ -172,13 +173,10 @@ if (!@results) {
         print "<td><a href=\"$r->{url}\" class='btn btn-xs btn-primary'><i class='fa fa-arrow-right'></i></a></td>";
         print "</tr>";
 
-        last if $rownum >= 200;
+        last if $rownum >= $max_rows;
     }
 
     print "</tbody></table>";
 }
 
 print "</div></body></html>";
-
-# escapeHtml is now defined in common.pl (required above) so the other
-# Squidreports CGIs can reuse it too.

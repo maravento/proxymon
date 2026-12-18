@@ -4,8 +4,6 @@
 #Translator: Tibor Gnandt <tgnandt (@) csoft.ro>
 #Date      : 03 Jun 2005
 #Lang      : hungarian
-MSG_CODEPAGE=ISO-8859-2
-MSG_%BYTES=%BÁJTOK
 MSG_ACCESSED_SITE=Meglátogatott oldalak
 MSG_AVERAGE=Átlag
 MSG_BIG_FILE_DOWNLOAD_REPORT=Nagy állományok letöltése
@@ -35,8 +33,6 @@ MSG_TIME_LINK=[Idõ]
 MSG_URL=URL
 MSG_UPDATE=frissítve
 MSG_USER=Felhasználó
-MSG_USER_WHO_USE_SITE=Látogatások
-MSG_USERID=FELH.NÉV
 MSG_USERS=Felhasználók
 MSG_WHO=ki?
 MSG_WHOLE=Teljes
