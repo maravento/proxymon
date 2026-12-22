@@ -20,6 +20,8 @@ require "squidreports.cfg";
 require "paths.pl";
 require "common.pl";
 
+use POSIX qw(strftime);
+
 $co = new CGI;
 
 $year  = $co->param('year');
@@ -50,7 +52,6 @@ $filter  = "$year$month";
 foreach $daypath (@daylist ) {
     open FF, "<$daypath/.total";
     $tmp  = <FF>; $size = <FF>;
-#    $daypath =~ m/(\d\d\d\d)(\d\d)(\d\d)/;
 
     $daypath  =~ m#$reportpath/(.*)#;
     $date=$1;
@@ -62,7 +63,9 @@ foreach $daypath (@daylist ) {
     $weekday  = GetWeekDayDate($date);
     
     $weeksumtpl="";
-    if ($weekday == 0) {
+    $weekstart=strftime("%Y%m%d",localtime(timelocal(0,0,12,$3,$2-1,$1)-(($weekday+6)%7)*86400));
+    if ($weekstart ne $lastweek) {
+      $lastweek=$weekstart;
       $week_id++;
       $weeksumtpl="##WEEKSUM$week_id##";
       $weeksum[$week_id]=0;

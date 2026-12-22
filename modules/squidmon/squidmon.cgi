@@ -176,7 +176,6 @@ table.data-table tr:hover { background: #f9fafb; }
 .badge { display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; }
 .badge-blocked { background: #fee2e2; color: #991b1b; }
 .badge-allowed { background: #d1fae5; color: #065f46; }
-.icon { font-size: 20px; margin-right: 8px; }
 .refresh-indicator { position: fixed; bottom: 20px; right: 20px; background: rgba(59, 130, 246, 0.95); color: white; padding: 12px 24px; border-radius: 25px; font-size: 13px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 1000; }
 .alert { padding: 15px 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid; }
 .alert-info { background: #dbeafe; color: #1e40af; border-left-color: #3b82f6; }
@@ -983,6 +982,7 @@ function silentRefresh() {
 
         if (newContent && oldContent) {
             oldContent.innerHTML = newContent.innerHTML;
+            countdownElement = document.getElementById('countdown');
         }
 
     })

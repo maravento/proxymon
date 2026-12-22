@@ -133,7 +133,7 @@ private $fp;
 		$raw=array();
 		// sending request
 		if(!$this->fp) die("Please connect to server");
-		$out = "GET cache_object://localhost/active_requests HTTP/1.0\r\n";
+		$out = "GET /squid-internal-mgr/active_requests HTTP/1.0\r\n";
 		if($pass!="") $out.="Authorization: Basic ".base64_encode("cachemgr:$pass")."\r\n";
 		$out.="\r\n";
 		stream_set_timeout($this->fp, 10);
@@ -224,7 +224,7 @@ private $fp;
 		$users=array();
 
 		foreach($data["con"] as $key => $v){
-			if(substr($v["uri"],0,13)=="cache_object:") continue; // skip myself
+			if(strpos($v["uri"],"/squid-internal-mgr/")!==false) continue; // skip myself
 			$remote=$v["remote"];
 			if(preg_match('/^\[([^\]]+)\]:[0-9]+$/D',$remote,$address_match)){
 				$address=$address_match[1];

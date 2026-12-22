@@ -27,13 +27,11 @@ sub FixDay($) {
      @report=<F>;
      close F;
 
-#     print "\t$userfile\n";
      for ($i=0;$i<$#report+1;$i++) {
        my $str=$report[$i];
        next if ($str =~ m/: /);
 
        ($site,$size,$rest)=split /\s+/,$str,3;
-#       print "\t\t$str ->>> $site->$size\n";
        if ($size < 0) {
          $newsize=2147483648+(2147483648+$size);
 

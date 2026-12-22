@@ -14,12 +14,10 @@ sub ReadTPL() {
   my $body;
   local $/;
   foreach $name (@filename) {
-#    print "name: $name\n";
     open FF,"<","$name" or die "can't open file $name\n";
     $body=<FF>;
     close FF;
     while ($body =~ m/##(MSG.*?)##/gs) {
-#      print "\t$1\n";;
       $hMSG{$1}+=$1;
       $hFILE{$1}{$name}=1;
     }
@@ -31,12 +29,10 @@ sub ReadCGI() {
   my $body;
   local $/;
   foreach $name (@filename) {
-#    print "name: $name\n";
     open FF,"<","$name" or die "can't open file $name\n";
     $body=<FF>;
     close FF;
     while ($body =~ m/##(MSG.*?)##/gs) {
-#      print "\t$1\n";;
       $hMSG{$1}+=$1;
       $hFILE{$1}{$name}=1;
     }

@@ -25,11 +25,6 @@ require "common.pl";
 
 $co=new CGI;
 
-#$year ="2004";
-#$month="05";
-#$day  ="01";
-#$user ="#169";
-
 $year      =$co->param('year');
 $month     =$co->param('month');
 $day       =$co->param('day');
@@ -117,7 +112,6 @@ while (<FF>) {
   $printputpost=FineDec($putpost);
 
   $putpostpercent=($putpost*100)/($size+1);
-#  $printputpost .= " (".sprintf("%2.2f",$putpostpercent).")";
 
   $timeurl_L=URLEncode("user_time.cgi?year=$year&month=$month&day=$day&user=$user");
   $timeurl_B="##MSG_TIME_LINK##";
@@ -126,7 +120,6 @@ while (<FF>) {
   $userurl_B=escapeHtml($user);
 
   $realname=GetRealName($daypath,$user);
-#  $userurl_L =~ s/#/%23/;
   
   #no URLEncode here! # sign in url !!
   $usergroupurl_L="group_detail.cgi?year=$year&month=$month&day=$day#$hGroup{$user}";

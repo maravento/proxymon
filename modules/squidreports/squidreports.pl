@@ -68,7 +68,6 @@ END {
 }
 
 my $skipurlcntr		  = 0;
-my $skip4xxcntr		  = 0;
 my $skipfilterdatecntr= 0;
 
 my $firstrun	= 1;
@@ -76,7 +75,6 @@ my %closedday	= ();
 my $totallines	= 0;
 my $parsedlines = 0;
 my $daylines	= 0;
-my $forceempty	= 0;
 
 my $catname	  ="cat";
 my $filename = File::Basename::basename(ProxymonEnv::required($proxymon_settings,'SQUID_LOG_FILE'));
@@ -322,26 +320,13 @@ while (<FF>) {
 
 	next if (defined $hSkipUser{$user});
 
-	#simplified some common banner system & counters
-	$url=$Lurl;
-	$url =~ s/([a-z]+:\/\/)??.*\.(spylog\.com)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(yimg\.com)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(adriver\.ru)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(bannerbank\.ru)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(mail\.ru)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(adnet\.ru)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(rapidshare\.de)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(rapidshare\.com)/$1www.$2/o;
+	# Extract site name
+	$site=$Lurl;
+	if ($Lurl =~ m{^[a-z]+://(?:[^/?#@]*@)?(\[[^\]]+\]|[^/:?#@]+)}) {
+		$site=$1;
 
-	$url =~ s/([a-z]+:\/\/)??.*\.(vkontakte\.ru)/$1www.$2/o;
-	$url =~ s/([a-z]+:\/\/)??.*\.(odnoklasniki\.ru)/$1www.$2/o;
-
-
-	#extract site name
-	if ($url =~ m/([a-z]+:\/\/)??([a-z0-9\-]+\.){1}(([a-z0-9\-]+\.){0,})([a-z0-9\-]+){1}(:[0-9]+)?\/(.*)/o) {
-	   $site=$2.$3.$5;
-	} else {
-	   $site=$Lurl;
+		# Simplify common banner systems and counters
+		$site =~ s/^.*\.(spylog\.com|yimg\.com|adriver\.ru|bannerbank\.ru|mail\.ru|adnet\.ru|rapidshare\.de|rapidshare\.com|vkontakte\.ru|odnoklasniki\.ru)$/www.$1/;
 	}
 
 	

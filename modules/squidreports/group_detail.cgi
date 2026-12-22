@@ -127,7 +127,6 @@ $N=0;
 foreach $grp (sort {$hGroupTotalSize{$b}<=>$hGroupTotalSize{$a}} keys %hGroupName) {
     next if (0 == $hGroupTotalSize{$grp});
     $size     =$hGroupTotalSize{$grp};
-#    print "$hGroupName{$grp} -> $percent ->$size\n";
 
     $N++;
     $gprintsize=FineDec($size);
@@ -150,7 +149,6 @@ foreach $grp (sort {$hGroupTotalSize{$b}<=>$hGroupTotalSize{$a}} keys %hGroupNam
 $row=0;
 foreach $grp (sort keys %hGroupUserSize) {
     next if (0 == $hGroupTotalSize{$grp});
-#    print "$grp -> $hGroupName{$grp} -> $hGroupTotalSize{$grp}\n";
 
     
     $groupstarturl_L="$grp";
@@ -163,7 +161,6 @@ foreach $grp (sort keys %hGroupUserSize) {
     
     foreach $user (sort {$hGroupUserSize{$grp}{$b} <=> $hGroupUserSize{$grp}{$a}} keys %{$hGroupUserSize{$grp}}) {
         next unless (defined $hUserTotal{$user}); #skip if user not use internet
-#	print "\t$hUserPosition{$user}. $user\t$hUserTotal{$user}\n";
 
 	$row++;
 	

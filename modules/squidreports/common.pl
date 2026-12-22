@@ -240,7 +240,6 @@ sub InitLANG($) {
   chomp;
   next if (/^#/);
   ($lname,$lvalue)=split /=/,$_,2;
-#  $hTPLreplace{$lname}=$lvalue;
   ReplaceTPL($lname,$lvalue);
  }
  close F;

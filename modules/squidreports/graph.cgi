@@ -62,8 +62,6 @@ sub fixnum($) {
 sub GetY($) {
     my $value    = shift;
     my $all      = $mmaxy - 30;
-    my $diapazon = 5;
-    my $indep    = $all / $diapazon;
 
     my $tmp = $all / $max;
 

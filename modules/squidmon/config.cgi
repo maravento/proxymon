@@ -194,7 +194,7 @@ print "</div>\n";
 
 print "<div class='form-group'>\n";
 print "<label for='max_lines'>Maximum Lines to Parse</label>\n";
-print "<input type='number' id='max_lines' name='max_lines' value='" . escape_html($config{'max_lines'}) . "' min='1000' step='1000'>\n";
+print "<input type='number' id='max_lines' name='max_lines' value='" . escape_html($config{'max_lines'}) . "' min='1000' max='200000' step='1000'>\n";
 print "<small>Higher values = more data but slower parsing</small>\n";
 print "</div>\n";
 

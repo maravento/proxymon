@@ -34,7 +34,7 @@ eval {
     $time_range = $config_defaults{'time_range'} unless $time_range =~ /^\d+$/;
     $specific_client = '' unless $specific_client =~ /^[0-9a-fA-F.:]*$/; # IPv4/IPv6 only
 
-    $max_lines = 100000 if $time_range > 168;
+    $max_lines = 100000 if $time_range > 168 && $max_lines < 100000;
     my $time_threshold = time() - ($time_range * 3600);
 
     my (%stats, %client_traffic, %domain_stats, %hourly_stats);

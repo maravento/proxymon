@@ -63,7 +63,6 @@ sub process() {
 	
 	next if (m{\/\.});
 	next unless (m{\/\d+\/});
-#	print "$_\n";
 	$old=-s $_;
 	$new=ProcessUser($_);
 	if ($new) {
@@ -84,7 +83,6 @@ sub ProcessUser($) {
 	my $Modified=0;
 	my $total;
 	my %hSite;
-	my @tmp;
 	my $site,$size,$hit,@time;
 	my $ssite;
 	my $ttime,$tsize;
@@ -147,11 +145,6 @@ sub ProcessUser($) {
 		print F $dstfile;
 		close F;
 
-#		$dstlen+=length($dstfile);
-#		print "$FileName\t";
-#		print "\tsrclen: $srclen\tdstlen=$dstlen\t(";
-#		print -s "$FileName.patch";
-#		print ")\n";  
 		 $ret=-s $FileName; #return new size ...
 	}
 	return $ret;
@@ -209,17 +202,6 @@ sub Aggregate($) {
 		$site=~ s{(.*?)\.fotki\.com}{www\.fotki\.com}o;
 		$site=~ s{(.*?)\.deviantart\.com}{www\.deviantart\.com}o;
 		$site=~ s{(.*?)\.rutube\.ru}{rutube\.ru}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
-#		$site=~ s{(.*?)\.}{www\.}o;
 	}
 	return $site;
 }

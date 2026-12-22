@@ -137,8 +137,6 @@ select option{background:#1e2a35}
 }
 .btn-blue{background:#2980b9;color:#fff}
 .btn-blue:hover{background:#3498db}
-.btn-gray{background:#37474f;color:#e6eef8}
-.btn-gray:hover{background:#455a64}
 
 /* Live indicator */
 .live-badge{
@@ -230,7 +228,6 @@ tbody td{
 .col-bytes{color:#546e7a}
 .col-elapsed{color:#78909c}
 .col-user{color:#6a1b9a}
-.col-hier{color:#78909c;font-size:11px}
 
 /* Cache code pills */
 .pill{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.3px}
@@ -428,7 +425,6 @@ var liveOn = true;
 var pollTimer = null;
 var sortKey = 'ts';
 var sortDir = -1;
-var pendingNew = [];
 var newRowCount = 0;
 var isLoading = false;
 var grepMode = false;

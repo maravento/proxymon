@@ -69,7 +69,6 @@ if ($weekly) {
 $n=1;
 $printdotflag=0;
 
-#$workperiod="$day $MonthName[$month] $year";
 
 $sorturl  ="topsites.cgi?year=$year&month=$month&day=$day";
 $sorturl .="&mode=$mode" if ($mode ne "day");
@@ -113,7 +112,6 @@ foreach $site (sort {$hash{$sortorder}{$b} <=> $hash{$sortorder}{$a}} keys  %{$h
 
   # A period of zero byte requests is valid, and every share of zero is zero
   $percent  =($total > 0)?sprintf("%2.1f",int($hash{size}{$site}*1000/$total)/10):"0.0";
-#  $percent  ="0.0";
   $printhit =FineDec($hash{hits}{$site});
   $printsize=FineDec($hash{size}{$site});
   

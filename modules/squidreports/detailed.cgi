@@ -78,7 +78,7 @@ if ($week ne '') {
     print '<p>'.escapeHTML("$weekdates[0]–$weekdates[-1]").'</p>';
     my @missing=grep {!-f "$reportpath/$_/.total"} @weekdates;
     print '<details class="notice"><summary>Incomplete reports: '.scalar(@missing).' '.(@missing == 1 ? 'day' : 'days').' missing.</summary><p>Unavailable dates: '.escapeHTML(join(', ',map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>Totals cover available reports only.</p></details>' if @missing;
-    print '<p>Bandata evaluates Monday–Friday of the previous week on Monday. Consumption is shown without inferring historical blocking status.</p>' if $scope eq 'bandata';
+    print '<p>Bandata evaluates Monday–Friday of the previous week. Consumption is shown without inferring historical blocking status.</p>' if $scope eq 'bandata';
     print WeeklyReport::daily_totals($reportpath,\@weekdates,$user) unless $view eq 'denied';
 }
 if ($view eq 'denied') {

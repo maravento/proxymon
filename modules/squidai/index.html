@@ -942,14 +942,6 @@ async function processQuery(userText) {
       }
     }
 
-    if (intent.type === 'awaiting_username') {
-      pendingConfirmation = { type: 'awaiting_username' };
-      removeTyping();
-      appendMessage('ai', `<p>${t.userAskWhich}</p>`);
-      btn.disabled = false;
-      return;
-    }
-
     // 2. Fallback for keywords loaded from dataset.md
     if (intent.type !== 'ambiguous' && intent.type !== 'user_profile') {
       for (const [intentType, keywords] of Object.entries(fallbackKeywords)) {
@@ -958,6 +950,14 @@ async function processQuery(userText) {
           break;
         }
       }
+    }
+
+    if (intent.type === 'awaiting_username') {
+      pendingConfirmation = { type: 'awaiting_username' };
+      removeTyping();
+      appendMessage('ai', `<p>${t.userAskWhich}</p>`);
+      btn.disabled = false;
+      return;
     }
 
     let contextData = '';
@@ -1055,7 +1055,7 @@ async function processQuery(userText) {
     }
 
     if (intent.type === 'threshold') {
-      const gbMatch = userText.match(/(\d+(?:\.\d+)?)\s*gb/i);
+      const gbMatch = userText.match(/(\d+(?:[.,]\d+)?)\s*gb/i);
       if (!gbMatch) {
         removeTyping();
         appendMessage('ai', `<p>${t.thresholdNoLimit}</p>`);
@@ -1063,7 +1063,7 @@ async function processQuery(userText) {
         return;
       }
 
-      const thresholdGb = parseFloat(gbMatch[1]);
+      const thresholdGb = parseFloat(gbMatch[1].replace(',', '.'));
       const thresholdBytes = thresholdGb * 1073741824;
 
       const datesData = await fetchWorker('get_report_dates');
@@ -1292,7 +1292,13 @@ async function handleConfirmationReply(text) {
   }
 
   if (pendingConfirmation.type === 'date_confirm') {
-    await loadUserReport(pendingConfirmation.user, text);
+    const date = /^(?:hoy|today)$/.test(lower) ? 'today' : text.trim();
+    if (date !== 'today' && !/^(?:\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})$/.test(date)) {
+      appendMessage('ai', `<p>${t.dateAsk} (YYYY-MM-DD)</p>`);
+      btn.disabled = false;
+      return;
+    }
+    await loadUserReport(pendingConfirmation.user, date);
     return;
   }
 
@@ -1551,10 +1557,8 @@ function exportReportPDF(userName, ip, date, bubbleHTML) {
       padding: 1px 5px;
       border-radius: 3px;
     }
-    .no-print { display: none !important; }
     @media print {
       body { padding: 0; }
-      .no-print { display: none !important; }
     }
   </style>
 </head>
@@ -2187,7 +2191,7 @@ async function callLLM(systemInstruction, history, attempt = 1) {
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error?.message || `API error ${res.status}`);
+    throw new Error(err.error?.message || err.error || `API error ${res.status}`);
   }
 
   const data = await res.json();

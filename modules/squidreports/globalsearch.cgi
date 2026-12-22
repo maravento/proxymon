@@ -32,7 +32,7 @@ print header(-type => 'text/html; charset=utf-8');
 
 my $query = param('query') // '';
 $query =~ s/^\s+|\s+$//g;
-$query =~ s/[^a-zA-Z0-9.-]//g;
+$query =~ s/[^a-zA-Z0-9._-]//g;
 
 print <<'HTML_HEADER';
 <!DOCTYPE html>

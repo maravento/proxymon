@@ -292,6 +292,7 @@ check_static_lan() {
 proxymon_env="/etc/proxymon/proxymon.env"
 
 # validation - one variable per thing validated; use directly with =~
+UH_IPV4='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])$'
 UH_CIDR='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])/(3[0-2]|[12][0-9]|[0-9])$'
 UH_DNS='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])(,(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9]))*$'
 UH_UINT='^(0|[1-9][0-9]*)$'
@@ -354,6 +355,16 @@ package_installed() {
     [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]
 }
 
+# Name only the packages apt cannot install, then abort
+abort_failed_packages() {
+    local dep_pkg
+    for dep_pkg in "$@"; do
+        apt-get -s -qq install "$dep_pkg" >/dev/null 2>&1 \
+            || warn "cannot install $dep_pkg -alert"
+    done
+    abort "install failed; check apt output, then re-run -abort"
+}
+
 # Install the missing packages of apt_deps
 install_deps() {
     local dep_pkg missing_pkgs=()
@@ -364,8 +375,10 @@ install_deps() {
     check_ipv4_interfaces
     check_internet
     retry_cmd "install packages" env DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "${missing_pkgs[@]}" \
-        || { err "[1/2] cannot install ${missing_pkgs[*]}"; abort "[2/2] install them with apt, then re-run -abort"; }
-    info "Installed: ${missing_pkgs[*]}"
+        || abort_failed_packages "${missing_pkgs[@]}"
+    for dep_pkg in "${missing_pkgs[@]}"; do
+        log "INFO: installed $dep_pkg"
+    done
 }
 
 # Installs Apache and PHP. Kept apart from apt_deps because they are
@@ -387,9 +400,11 @@ install_apache2() {
     else
         check_internet
         retry_cmd "install packages" env DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "${missing_pkgs[@]}" \
-            || { err "[1/2] cannot install ${missing_pkgs[*]}"; abort "[2/2] install them with apt, then re-run -abort"; }
+            || abort_failed_packages "${missing_pkgs[@]}"
         systemctl enable apache2 &>/dev/null || true
-        info "Installed: ${missing_pkgs[*]}"
+        for dep_pkg in "${missing_pkgs[@]}"; do
+            log "INFO: installed $dep_pkg"
+        done
     fi
     if [[ "${1:-install}" == update && "$apache_missing" == no ]]; then
         return 0
@@ -747,12 +762,12 @@ update_wait_jobs() {
 update_apply() {
     update_preflight
     update_copying=1
-    local i source target mode owner
-    for ((i=0; i<${#update_files[@]}; i+=4)); do
-        source="${update_files[i]}"
-        target="${update_files[i+1]}"
-        mode="${update_files[i+2]}"
-        owner="${update_files[i+3]}"
+    local file_index source target mode owner
+    for ((file_index=0; file_index<${#update_files[@]}; file_index+=4)); do
+        source="${update_files[file_index]}"
+        target="${update_files[file_index+1]}"
+        mode="${update_files[file_index+2]}"
+        owner="${update_files[file_index+3]}"
         if [[ "$mode" == d* ]]; then
             install -d -m "${mode#d}" -o "${owner%:*}" -g "${owner#*:}" -- "$target" \
                 || update_error "cannot prepare directory: $(basename "$target")"
@@ -893,7 +908,7 @@ acl_prepare() {
     done
 }
 
-# Repairs mode and owner of an existing ACL object, per Autorreparación
+# Repairs mode and owner of an existing ACL object
 acl_fix_perms() {
     local acl_path="$1" want_mode="$2" cur_mode cur_owner
     cur_mode=$(stat -c '%a' -- "$acl_path" 2>/dev/null) || {
@@ -993,7 +1008,7 @@ check_apache_config() {
     config_errors=""
 
     if [ ! -f /etc/apache2/mods-available/mpm_prefork.conf ]; then
-        config_errors+="/etc/apache2/mods-available/mpm_prefork.conf not found\n"
+        config_errors+="apache2 mpm_prefork.conf not found\n"
     fi
 
     if [ ! -f /etc/php/$php_version/apache2/php.ini ]; then
@@ -1018,7 +1033,7 @@ check_apache_config() {
             info "mpm_prefork module enabled"
             apache_needs_restart=1
         else
-            config_errors+="mpm_prefork module is not enabled and could not be enabled automatically\n"
+            config_errors+="cannot enable apache2 mpm_prefork module\n"
         fi
     fi
 
@@ -1027,7 +1042,7 @@ check_apache_config() {
             info "php module enabled"
             apache_needs_restart=1
         else
-            config_errors+="php module is not enabled and could not be enabled automatically\n"
+            config_errors+="cannot enable apache2 php module\n"
         fi
     fi
 
@@ -1274,13 +1289,11 @@ describe_lan_ipv4() {
     done < <(ip -4 -o addr show dev "$1" scope global | awk '{print $4}')
 }
 
-UH_IPV4='^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])$'
-
 # Prepare the selected LAN before deployment.
 setup_ipv4_number() {
-    local a b c d
-    IFS=. read -r a b c d <<< "$1"
-    printf '%u\n' "$(( (a << 24) | (b << 16) | (c << 8) | d ))"
+    local octet1 octet2 octet3 octet4
+    IFS=. read -r octet1 octet2 octet3 octet4 <<< "$1"
+    printf '%u\n' "$(( (octet1 << 24) | (octet2 << 16) | (octet3 << 8) | octet4 ))"
 }
 
 setup_lan_mask() {

@@ -236,7 +236,7 @@ acl_prepare() {
     done
 }
 
-# Repairs mode and owner of an existing ACL object, per Autorreparación
+# Repairs mode and owner of an existing ACL object
 acl_fix_perms() {
     local acl_path="$1" want_mode="$2" cur_mode cur_owner
     cur_mode=$(stat -c '%a' -- "$acl_path" 2>/dev/null) || {
@@ -356,11 +356,10 @@ update_squidreports_realname() {
     final_output=$(printf "%s\n%s\n" "$hotspot_out" "$acl_out" | sed '/^$/d' | $sort_uniq)
     skip_output=$(printf "%s\n%s\n" "$skip_out" "$(process_hosts)" | sed '/^$/d' | $sort_uniq)
 
-    # Squidreports reads both files from its own directory, which belongs to
-    # www-data. Staging through mktemp keeps this root write on a name no
-    # other user can reach, and the mv replaces the target name as a whole.
+    # Squidreports reads both files from its own directory, owned by root.
+    # The mv replaces the target name as a whole.
     if [ -n "$final_output" ] || [ "$BANDATA_HOTSPOT" != true ]; then
-        cfg_tmp=$(mktemp)
+        cfg_tmp=$(mktemp "$REALNAME_CFG.XXXXXX.cfg")
         if ! { { [ -z "$final_output" ] || printf '%s\n' "$final_output"; } > "$cfg_tmp" && chmod 644 "$cfg_tmp" \
             && mv -fT -- "$cfg_tmp" "$REALNAME_CFG"; }; then
             rm -f "$cfg_tmp"
@@ -369,7 +368,7 @@ update_squidreports_realname() {
     fi
 
     if [ -n "$skip_output" ]; then
-        cfg_tmp=$(mktemp)
+        cfg_tmp=$(mktemp "$SKIPUSERS_CFG.XXXXXX.cfg")
         if ! { echo "$skip_output" > "$cfg_tmp" && chmod 644 "$cfg_tmp" \
             && mv -fT -- "$cfg_tmp" "$SKIPUSERS_CFG"; }; then
             rm -f "$cfg_tmp"
@@ -384,7 +383,7 @@ update_squidreports_groups() {
     local group_cfg="$SQUIDREPORTS_DIR/group.cfg"
     local cfg_tmp acl_file group_id group_name
 
-    cfg_tmp=$(mktemp) || {
+    cfg_tmp=$(mktemp "$group_cfg.XXXXXX.cfg") || {
         log "WARNING: cannot stage group.cfg -alert"
         return 1
     }
@@ -650,65 +649,63 @@ fi
 # ------------------------------------------------------------------------------
 
 # weekly MON-FRI
-# note: uses GNU date (coreutils) relative-date syntax ("last monday",
+# note: uses GNU date (coreutils) relative-date syntax ("-7 days",
 # "+1 month -1 day"). Not portable to BSD/macOS date. This project
 # targets Linux only (already requires ipset/iptables).
 
-if [ "$today_dow" -eq 1 ]; then
-    week_dirs=()
-    for weekday_offset in {0..4}; do
-        day_dir="$REPORT_PATH/$(date -d "last week monday +$weekday_offset days" +'%Y%m%d')"
-        [ -d "$day_dir" ] && week_dirs+=("$day_dir")
-    done
+week_dirs=()
+for weekday_offset in {0..4}; do
+    day_dir="$REPORT_PATH/$(date -d "-$(( today_dow + 6 - weekday_offset )) days" +'%Y%m%d')"
+    [ -d "$day_dir" ] && week_dirs+=("$day_dir")
+done
 
-    if [ ${#week_dirs[@]} -eq 0 ]; then
+if [ ${#week_dirs[@]} -eq 0 ]; then
+    clear_list "$BLOCK_LIST_WEEK"
+else
+    # Each reading decides, because a partial list would total only part of
+    # the week. Any failure clears the week, as the flow asks.
+    if ! report_files=$(list_lan_reports "${week_dirs[@]}"); then
+        log "WARNING: cannot read weekly reports -alert"
+        clear_list "$BLOCK_LIST_WEEK"
+    elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
+        awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
+        log "WARNING: cannot total weekly reports -alert"
+        clear_list "$BLOCK_LIST_WEEK"
+    elif ! over_limit_ips=$(ips_over_quota "$max_bw_week" <<< "$user_totals"); then
+        log "WARNING: cannot add up weekly totals -alert"
         clear_list "$BLOCK_LIST_WEEK"
     else
-        # Each reading decides, because a partial list would total only part of
-        # the week. Any failure clears the week, as the flow asks.
-        if ! report_files=$(list_lan_reports "${week_dirs[@]}"); then
-            log "WARNING: cannot read weekly reports -alert"
-            clear_list "$BLOCK_LIST_WEEK"
-        elif ! user_totals=$(echo "$report_files" | xargs -r -I {} \
-            awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
-            log "WARNING: cannot total weekly reports -alert"
-            clear_list "$BLOCK_LIST_WEEK"
-        elif ! over_limit_ips=$(ips_over_quota "$max_bw_week" <<< "$user_totals"); then
-            log "WARNING: cannot add up weekly totals -alert"
+        # Same reading as the day: the exclusions cannot come from a process
+        # substitution, whose failure the pipeline never sees.
+        allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
+        allow_rc=$?
+        if [ "$allow_rc" -gt 1 ]; then
+            log "WARNING: cannot read allow list -alert"
             clear_list "$BLOCK_LIST_WEEK"
         else
-            # Same reading as the day: the exclusions cannot come from a process
-            # substitution, whose failure the pipeline never sees.
-            allow_ips=$(grep -v '^[[:space:]]*$' "$ALLOW_LIST")
-            allow_rc=$?
-            if [ "$allow_rc" -gt 1 ]; then
-                log "WARNING: cannot read allow list -alert"
-                clear_list "$BLOCK_LIST_WEEK"
-            else
-                printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
-                pipe_status=("${PIPESTATUS[@]}")
-                if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
-                   && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
-                    if ! { chmod 600 -- "${BLOCK_LIST_WEEK}.tmp" && mv -fT -- "${BLOCK_LIST_WEEK}.tmp" "$BLOCK_LIST_WEEK"; }; then
-                        log "WARNING: cannot publish weekly list -alert"
-                        rm -f "${BLOCK_LIST_WEEK}.tmp"
-                        clear_list "$BLOCK_LIST_WEEK"
-                    fi
-                else
-                    log "WARNING: cannot build weekly list -alert"
+            printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
+            pipe_status=("${PIPESTATUS[@]}")
+            if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
+               && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
+                if ! { chmod 600 -- "${BLOCK_LIST_WEEK}.tmp" && mv -fT -- "${BLOCK_LIST_WEEK}.tmp" "$BLOCK_LIST_WEEK"; }; then
+                    log "WARNING: cannot publish weekly list -alert"
                     rm -f "${BLOCK_LIST_WEEK}.tmp"
                     clear_list "$BLOCK_LIST_WEEK"
                 fi
+            else
+                log "WARNING: cannot build weekly list -alert"
+                rm -f "${BLOCK_LIST_WEEK}.tmp"
+                clear_list "$BLOCK_LIST_WEEK"
             fi
         fi
     fi
+fi
 
-    week_count=$(wc -l < "$BLOCK_LIST_WEEK" 2>/dev/null || echo 0)
-    if [ "$week_count" -gt 0 ]; then
-        while IFS= read -r blocked_ip; do
-            log "INFO: weekly blocked $blocked_ip"
-        done < "$BLOCK_LIST_WEEK"
-    fi
+week_count=$(wc -l < "$BLOCK_LIST_WEEK" 2>/dev/null || echo 0)
+if [ "$week_count" -gt 0 ]; then
+    while IFS= read -r blocked_ip; do
+        log "INFO: weekly blocked $blocked_ip"
+    done < "$BLOCK_LIST_WEEK"
 fi
 
 # ------------------------------------------------------------------------------
@@ -722,7 +719,7 @@ month_dirs=()
 for day_num in $(seq -w 1 "$days_in_month"); do
     day_path="$REPORT_PATH/${month_prefix}${day_num}"
     [ -d "$day_path" ] || continue
-    day_of_week=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num}" +%u)
+    day_of_week=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num} 12:00" +%u)
     [ "$day_of_week" -ge 6 ] && continue
     month_dirs+=("$day_path")
 done

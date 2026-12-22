@@ -88,7 +88,6 @@ sub CheckLogType($) {
 
 	my $warning;
 	
-#    print "FILE: $LogFile\n";
 
 	unless ( -z $LogFile ) {
 

@@ -30,7 +30,6 @@ find({ wanted => \&process, no_chdir=>1 }, "$reportpath/");
 sub process() {
   next if (m{\/\.});
   next unless (m{\/\d+\/});
-#  print "$_\n";
   GetFileContent($_);
 }
 
@@ -49,8 +48,6 @@ sub GetFileContent($) {
 			$site=~ s{(.*?)\.imageshack\.us}{www\.imageshack\.us}o;
 			$site=~ s{(.*?)\.photobucket\.com}{www\.photobucket\.com}o;
 			$site=~ s{u\d+\.eset\.com}{updates\.eset\.com}o;
-			#		$site=~ s{(.*?)\.}{www.}o;
-			#		$site=~ s{(.*?)\.}{www.}o;
 		}
 
 		if ($site =~ m{((.*)\.)?(.*?)\.(.*?)$}) {

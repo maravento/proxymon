@@ -188,5 +188,4 @@ ReplaceTPL(WORKPERIOD,$workperiod);
       
 ApplyTPL();
 PrintTPL();
-#print $template;
 

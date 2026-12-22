@@ -104,13 +104,11 @@ foreach $user (sort {$hash{$b} <=> $hash{$a}} keys %hash) {
     $printconnect=FineDec($hhit{$user});
   
     $usedaylist="";
-#    if ($mode ne "day") {
 	foreach $date (sort keys %{$hday{$user}} ) {
 	    $date =~ m/(\d\d\d\d)(\d\d)(\d\d)/;
 	    $daylist[$listid  ]{'L'}= URLEncode("user_detail.cgi?year=$1&month=$2&day=$3&user=$user");
 	    $daylist[$listid++]{'B'}= GetTxtDate($date);
 	}
-#    }
 
     $rowattr = ($N & 1)?$hTPLVARIABLE{oddattr}:$hTPLVARIABLE{evenattr};
     
