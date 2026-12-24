@@ -72,6 +72,7 @@ my $skipfilterdatecntr= 0;
 
 my $firstrun	= 1;
 my %closedday	= ();
+my %skippedday	= ();
 my $totallines	= 0;
 my $parsedlines = 0;
 my $daylines	= 0;
@@ -142,9 +143,10 @@ unless (-f "$logpath/$filename" && -r _) {
    exit 1;
 }
 my $readsource = "$logpath/$filename";
-# A past day may already sit in the last rotation. Both files are read in
-# order; the date filter keeps only the requested day.
-if (($ARGV[0] eq "yesterday" || $ARGV[0] =~ m/^\d{8}$/) && -f "$logpath/$filename.1" && -r _) {
+# The requested day may already sit in the last rotation, in full or in part.
+# Both files are read in order; the date filter keeps only that day. A
+# rotation last written before the day began holds nothing of it.
+if ($filterdate && -f "$logpath/$filename.1" && -r _ && (stat _)[9] >= $filterdatestart) {
    $readsource = "$logpath/$filename.1 $logpath/$filename";
 }
 my $readcat    = $catname;
@@ -264,10 +266,11 @@ while (<FF>) {
 	   next;
 	}
 
-	#skip intranet
-	if ($Lurl =~ m/$skipurl/o) {
+	#skip intranet and Squid internal errors, which name no site
+	if ($Lurl =~ m/^error:[a-z]/ or $Lurl =~ m/$skipurl/o) {
 	  print ">>>> skipURL $Lurl\n$_" if ($debug2 >= 2 );
 	  $skipurlcntr++;
+	  $skippedday{$date}=1;
 	  next;
 	};
 
@@ -407,6 +410,8 @@ MakeReport();
 # A day with denials still needs current zero-traffic totals.
 $closedday{$workday}=1 if $daylines;
 ResetDay();
+# So does a published day whose lines are now all skipped.
+$denied{$_} ||= [] for grep { !$closedday{$_} && -d "$reportpath/$_" } keys %skippedday;
 for my $pendingdate (sort keys %denied) {
   if ($closedday{$pendingdate}) {
     WriteDenied($pendingdate);

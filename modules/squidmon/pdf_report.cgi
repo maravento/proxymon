@@ -56,7 +56,7 @@ eval {
     # the period is only partly covered and the title says so
     my ($oldest_read, $first_used, $last_used);
     foreach my $line (@log_lines) {
-        next unless $line =~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(https?:\/\/)?([^\s\/]+)([^\s]*)/;
+        next unless $line =~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(?!error:[a-z])(https?:\/\/)?([^\s\/]+)([^\s]*)/;
 
         my ($timestamp, $client, $action_code, $domain) = ($1, $2, $3, $5);
         $oldest_read = $timestamp if !defined $oldest_read || $timestamp < $oldest_read;

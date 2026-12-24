@@ -179,7 +179,7 @@ foreach $daypath (@days) {
 }
 
 $days=($#days+1);
-if ($days==0) {$days=0.00000001;} #;-), dirty hack
+if ($days==0) {$days=0.00000001;} # avoid division by zero
 
 $printtotalsize       = FineDec($totalsize);
 $printtotalaverage    = FineDec(int($totalaverage/$days));

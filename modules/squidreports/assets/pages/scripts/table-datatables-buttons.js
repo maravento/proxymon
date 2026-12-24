@@ -4,6 +4,16 @@
  */
 var TableDatatablesButtons = function () {
 
+    // Convert the figures written by FineDec(): 20.0 G, 900.0 M, 500 000
+    var figureValue = function (cell) {
+        var text = String(cell).replace(/<[^>]*>/g, '').trim();
+        if (/^[.?]*$/.test(text)) return -1;
+        var match = text.match(/^(\d{1,3}(?:[ ,]\d{3})*|\d+)(\.\d)?(?: ([GM]))?$/);
+        if (!match) return null;
+        return parseFloat(match[1].replace(/[ ,]/g, '') + (match[2] || '')) *
+            (match[3] === 'G' ? 1073741824 : match[3] === 'M' ? 1048576 : 1);
+    };
+
     var initTable3 = function () {
         var table = $('#sample_3');
         if (!table.length) return;
@@ -217,6 +227,13 @@ var TableDatatablesButtons = function () {
             if (!jQuery().dataTable) {
                 return;
             }
+
+            // Checked after plain numbers, which keep their own type
+            var types = $.fn.dataTable.ext.type;
+            types.detect.splice(1, 0, function (cell) {
+                return figureValue(cell) === null ? null : 'figure';
+            });
+            types.order['figure-pre'] = figureValue;
 
             initTable3();
 			initTable4();

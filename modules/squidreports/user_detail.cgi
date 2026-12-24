@@ -128,7 +128,7 @@ foreach $site (sort {$h{$b}{size} <=> $h{$a}{size}} keys %h)  {
   $printsize =FineDec($size);
   $printtotal=FineDec($total);
 
-  $siteurl_L="http://" . escapeHtml($site);
+  $siteurl_L=(($site =~ /:\d+$/) ? "https://" : "http://") . escapeHtml($site);
   $siteurl_B=escapeHtml($site);
 
   $rowattr = ($N & 1)?$hTPLVARIABLE{oddattr}:$hTPLVARIABLE{evenattr};

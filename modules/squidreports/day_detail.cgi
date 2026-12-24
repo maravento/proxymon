@@ -49,7 +49,7 @@ $mon_++;$year_+=1900;
 
 $worktmp=GetFeatures($daypath,"modification",sprintf("%02d:%02d",$hour_,$min_)." ::  $mday_ $MonthName[$mon_] $year_");
 
-#forkaround for bug in version 1.7
+# Convert a year stored as an offset from 1900
 $worktmp =~ m/(.*?\:\:\s+\S+)\s+(\S+)\s+(\S+)/;
 if ($3 < 1900) {
   $preffix=$1;

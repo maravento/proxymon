@@ -80,7 +80,7 @@ sub GetFeatures($$$) {
 }
 
 # -------------------------------------------- .realname support
-#read .realname file
+#read the .realname file of each day once; the most recent day names the user
 #in : FilePath, UserID
 #out: realname, or ? if not userid in file
 sub GetRealName($$) {
@@ -90,18 +90,19 @@ sub GetRealName($$) {
   my $fullname;
   my $fval;
   
-  unless (defined $hRealName{__init__}) {
-    open Fftr,"<$path/.realname";
+  if (!$hRealNameRead{$path} && open(Fftr,"<$path/.realname")) {
+    $hRealNameRead{$path}=1;
     while (<Fftr>) {
       next if (m/^#/);
       next if (m/^\s+$/);
       chomp;
       ($fuid,$fullname)=split /\s/,$_,2;
       $fuid =~ s/://;
+      next if (defined $hRealNameDay{$fuid} && $hRealNameDay{$fuid} gt $path);
       $hRealName{$fuid}=$fullname;
+      $hRealNameDay{$fuid}=$path;
     }
     close Fftr;
-    $hRealName{__init__}=1;
   }
   $fval=(defined $hRealName{$userid})?$hRealName{$userid}:"?";
   return escapeHtml($fval);

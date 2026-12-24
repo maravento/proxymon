@@ -190,7 +190,7 @@ table.data-table tr:hover { background: #f9fafb; }
     transition: width 0.3s ease-in-out;
 }
 
-/* MOBILE SCROLL FIXES */
+/* MOBILE SCROLL */
 @media (max-width: 768px) {
   .content-card {
     overflow-x: auto;
@@ -267,7 +267,7 @@ my $time_threshold = time() - ($time_range * 3600);
 # Parse each log line
 foreach my $line (@log_lines) {
     # Squid log format: timestamp elapsed client action/code bytes method URL user hierarchy/peer type
-    next if $line !~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(https?:\/\/)?([^\s\/]+)([^\s]*)/;
+    next if $line !~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(?!error:[a-z])(https?:\/\/)?([^\s\/]+)([^\s]*)/;
 
     my $timestamp = int($1);
     my $client = $2;
@@ -371,7 +371,7 @@ print "</div>";
 print "</div>"; # End stats-grid
 
 # Chart
-# Traffic Distribution Chart - Fixed colors and time context
+# Traffic distribution chart with its time period
 print "<div class='content-card'>";
 print "<h2>📊 $text{'traffic_distribution'}</h2>";
 
@@ -641,7 +641,7 @@ print "</form>";
 
 # Process logs for client data with improved ACL detection
 foreach my $line (@log_lines) {
-    next unless $line =~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(https?:\/\/)?([^\s\/]+)([^\s]*)/;
+    next unless $line =~ /^(\d+\.\d+)\s+\S+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(?!error:[a-z])(https?:\/\/)?([^\s\/]+)([^\s]*)/;
 
     my $timestamp = int($1);
     my $client = $2;

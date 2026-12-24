@@ -89,7 +89,7 @@ $tmp=~s/##BFILEUSER_B##/TOTAL/;
 $tmp=~s/##BFILESIZE##/$printsize/;
 $tmp=~s/##BFILELINK##/ /;
 $tmp=~s/##ROWATTR##/$hTPLVARIABLE{total}/; 
-$tpl{bigfile} .= $tmp;
+$tpl{bigfiletotal} = $tmp;
 
 
 ReplaceTPL(DATE,$workperiod);

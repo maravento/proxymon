@@ -43,7 +43,7 @@ FILE: squidreports/tpl/metro_tpl/classify.html
                 display: none;
             }
             
-            /* MOBILE FIX FOR SCREENS < 820px */
+            /* MOBILE LAYOUT FOR SCREENS < 820px */
             @media (max-width: 819px) {
                 .table-container,
                 .dataTables_wrapper,
@@ -192,7 +192,7 @@ FILE: squidreports/tpl/metro_tpl/classify.html
                                                         <div class="table-container">
                                                             <table class="table table-striped table-bordered table-hover" id="metro_tpl_2">
                                                             
-																	<tbody>
+																	<thead>
 
         <tr bgcolor="e3f3fc">
           <td style="text-align: center;"><font color="#317eac" size="-1"><b>##MSG_NUM##</b></font></td>
@@ -201,6 +201,8 @@ FILE: squidreports/tpl/metro_tpl/classify.html
           <td style="text-align: center;"><font color="#317eac" size="-1"><b>##MSG_CONNECT##</b></font></td>
           <td style="text-align: center;"><font color="#317eac" size="-1"><b>##MSG_PERCENT##</b></font></td>
         </tr>
+        </thead>
+        <tbody>
 
 <!-- VARIABLE evenattr bgcolor="beige" -->
 <!-- VARIABLE oddattr  bgcolor="cornsilk" -->
@@ -217,6 +219,10 @@ FILE: squidreports/tpl/metro_tpl/classify.html
 <!-- ]] classify end-->
 
       </tbody>
+      <tfoot>
+<!-- [[ classifytotal start-->
+<!-- ]] classifytotal end-->
+      </tfoot>
     </table>
                                                         </div>
                                                     </div>

@@ -90,7 +90,7 @@ $tmp=~s/##CLSIZE##/FineDec($total)/e;
 $tmp=~s/##CLHIT##/FineDec($totalhit)/e;
 $tmp=~s/##CLPERCENT##/100.00/;
 $tmp=~s/##ROWATTR##/$hTPLVARIABLE{total}/;
-$tpl{classify} .= $tmp;
+$tpl{classifytotal} = $tmp;
 
 ReplaceTPL(DATE,$workperiod);
 ReplaceTPL(CLASSLABEL,$keylabel);

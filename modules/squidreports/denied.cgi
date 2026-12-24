@@ -83,7 +83,7 @@ $tmp=~s/##DNUSER_B##/##MSG_TOTAL##/;
 $tmp=~s/##DNCODE##/ /;
 $tmp=~s/##DNURL##/$N/;
 $tmp=~s/##ROWATTR##/$hTPLVARIABLE{total}/;
-$tpl{denied} .= $tmp;
+$tpl{deniedtotal} = $tmp;
 
 ReplaceTPL(DATE,$workperiod);
 ReplaceTPL(REPORTUSER,$filteruser);

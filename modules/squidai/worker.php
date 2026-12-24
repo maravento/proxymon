@@ -907,6 +907,9 @@ function parseAccessLog(string $ip, string $date, bool $groupWww = true): array 
             // total. Blocked activity has its own reports.
             if (stripos($action, 'DENIED') !== false) continue;
 
+            // Squid internal errors name no site
+            if (preg_match('/^error:[a-z]/', $url)) continue;
+
             // Filter by IP
             if ($clientIp !== $ip) continue;
 

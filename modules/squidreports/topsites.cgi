@@ -32,7 +32,7 @@ $day        =$co->param('day');
 $sortorder  =$co->param('order');
 $sortorder ||='size';
 
-# Validate: year=4 digits, month/day=2 digits (empty allowed, matches prior behavior)
+# Validate: year=4 digits, month/day=2 digits (empty allowed)
 MyDie("invalid year/month/day\n") if ($year ne "" && $year !~ /^\d{4}$/);
 MyDie("invalid year/month/day\n") if ($month ne "" && $month !~ /^\d{2}$/ && !(($co->param('mode') // '') =~ /^(week|year)$/ && $month eq "all"));
 MyDie("invalid year/month/day\n") if ($day ne "" && $day !~ /^\d{2}$/);
@@ -117,7 +117,7 @@ foreach $site (sort {$hash{$sortorder}{$b} <=> $hash{$sortorder}{$a}} keys  %{$h
   
   $siteurlwho_L = "$whourl=" . escapeHtml($site);
   $siteurlwho_B = "##MSG_WHO##";
-  $siteurl_L    = "http://" . escapeHtml($site);
+  $siteurl_L    = (($site =~ /:\d+$/) ? "https://" : "http://") . escapeHtml($site);
   $siteurl_B    = escapeHtml($site);
 
   $N++;
