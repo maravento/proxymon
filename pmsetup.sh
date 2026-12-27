@@ -2132,15 +2132,11 @@ register_project_cron() {
 
 # SERVICES WATCHDOG
 # Shared by PyDHCP, Proxymon, SMBStack and UHM, and downloaded from vault.
-# --install keeps the one already present; --update replaces it. A failure
-# never aborts the installer: the project works without the watchdog.
+# --install and --update replace the one already present. A failure never
+# aborts the installer: the project works without the watchdog.
 install_serviceswatch() {
     local watch_url="https://raw.githubusercontent.com/maravento/vault/refs/heads/master/scripts/bash/serviceswatch.sh"
     local watch_tmp watch_code watch_rc=0 watch_ok=0
-    if [ "$1" = install ] && [ -f /etc/scr/serviceswatch.sh ] && [ -f /etc/cron.d/serviceswatch ]; then
-        info "serviceswatch already installed"
-        return 0
-    fi
     if watch_tmp=$(mktemp); then
         watch_code=$(retry_cmd "download serviceswatch" curl -fsL --connect-timeout 15 --max-time 60 \
             -w '%{http_code}' -o "$watch_tmp" "$watch_url") || watch_rc=$?
@@ -2708,7 +2704,7 @@ EOF
     info "Active Apache sites: $active_sites"
 
     register_project_cron || abort "cannot write proxymon cron -abort"
-    install_serviceswatch install
+    install_serviceswatch
 
     info "Proxy Monitor installed successfully"
     # The panel is bound to loopback above and proxymon.conf allows 127.0.0.1
@@ -2874,7 +2870,7 @@ do_update() {
     apache2ctl configtest || update_error "Apache configuration invalid"
     register_project_cron || update_error "cannot regenerate proxymon cron"
     update_finish
-    install_serviceswatch update
+    install_serviceswatch
     info "Proxy Monitor updated successfully"
 }
 
@@ -3043,10 +3039,6 @@ do_uninstall() {
     failure_message="cannot list enabled Apache sites"
     remaining_sites=$(a2query -s | awk '{print $1}' | paste -sd ' ')
     info "Remaining Apache sites: $remaining_sites"
-
-    if [ -f /etc/scr/serviceswatch.sh ]; then
-        bash /etc/scr/serviceswatch.sh --uninstall || warn "cannot remove serviceswatch -alert"
-    fi
 
     info "Proxy Monitor uninstalled successfully"
     info "Restart to clear remaining temporary Bandata rules"

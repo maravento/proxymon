@@ -216,7 +216,7 @@ do_backup() {
         if [ -e "$backup_item" ]; then
             backup_list+=("$backup_item")
         else
-            log "INFO: $(basename "$backup_item") not present"
+            log "INFO: $backup_item not found"
         fi
     done
 
@@ -336,7 +336,6 @@ keep_port() {
     done
     return 0
 }
-
 
 # Restore one backup chosen from the list. A new backup is made first.
 do_restore() {
@@ -596,11 +595,13 @@ unset env_specs env_spec env_path env_owner_want env_perms_want
 unset env_owner env_perms
 
 # LOAD_CONF
+# Load the shared Proxymon environment reader
 if ! source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/proxymonenv.sh" 2>/dev/null; then
     log "ERROR: cannot load proxymonenv.sh -abort"
     exit 1
 fi
 # LOAD
+# Use the fixed backup directory if restoring with a damaged environment file
 env_loaded=1
 if [ "${1:-}" = "--restore" ]; then
     load_proxymon_env "$proxymon_env" || env_loaded=0
@@ -618,6 +619,7 @@ if { [ "${1:-}" != "--restore" ] && ! grep -q "^BACKUP_DIR=" "$proxymon_env"; } 
 fi
 
 # KEY CHECK
+# Validate path keys and allow restore to use paths from the backup
 key_errors=()
 check_env_keys "$proxymon_env"
 env_valid=1
