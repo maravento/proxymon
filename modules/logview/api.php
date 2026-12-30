@@ -182,7 +182,7 @@ if (isset($_GET['grep']) && $_GET['grep'] !== '') {
         'log_file'   => LOG_FILE,
         'total_rows' => count($rows),
         'grep'       => true,
-        'truncated'  => count($output_lines) >= $max_matches,
+        'truncated'  => $seen > $max_matches,
     ], JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }

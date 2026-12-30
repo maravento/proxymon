@@ -116,6 +116,7 @@ foreach $site (sort {$h{$b}{size} <=> $h{$a}{size}} keys %h)  {
   $HH="00";
   $size=$h{$site}{size};
   
+  $lastsite=$site;
   next if ($N > $usertimelimit);
   
   $printsize =FineDec($size);
@@ -140,6 +141,7 @@ foreach $site (sort {$h{$b}{size} <=> $h{$a}{size}} keys %h)  {
 }
 
 if ($N > $usertimelimit) {
+  $site=$lastsite;
   $HH="00";
   $tmp=$hTPL{site};
   $tmp=~s/##URL##/\.\.\./;

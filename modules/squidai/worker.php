@@ -179,6 +179,7 @@ function prune_cache(string $dir, int $ttl): void {
 
 // Collapse every spelling of a date into one canonical YYYY-MM-DD form, so
 // equivalent requests share a cache key instead of each forcing a log scan.
+// A date that does not exist in the calendar is rejected.
 function normalizeDate(string $date): string {
     if ($date === 'today' || $date === '') return date('Y-m-d');
     if (preg_match('~^(\d{2})/(\d{2})/(\d{4})$~', $date, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
@@ -186,6 +187,10 @@ function normalizeDate(string $date): string {
     }
     $digits = preg_replace('/[^0-9]/', '', $date);
     if (!preg_match('/^\d{8}$/', $digits)) return date('Y-m-d');
+    if (preg_match('~^\d{2}/\d{2}/\d{4}$~', $date)
+        || !checkdate((int)substr($digits,4,2), (int)substr($digits,6,2), (int)substr($digits,0,4))) {
+        throw new InvalidReportDate();
+    }
     return substr($digits,0,4) . '-' . substr($digits,4,2) . '-' . substr($digits,6,2);
 }
 
@@ -242,6 +247,9 @@ function cachedJson(string $key, int $ttl, callable $producer): void {
 // its sources must not answer "no incidents": that is a security conclusion
 // drawn from incomplete data.
 class IncompleteLogRead extends \RuntimeException {}
+
+// Thrown when the requested date does not exist in the calendar
+class InvalidReportDate extends \RuntimeException {}
 
 try {
     switch ($action) {
@@ -523,6 +531,9 @@ try {
             http_response_code(400);
             echo json_encode(['error' => 'Invalid request']);
     }
+} catch (InvalidReportDate $e) {
+    http_response_code(400);
+    echo json_encode(['error' => 'Invalid date']);
 } catch (\Throwable $e) {
     http_response_code(500);
     error_log('SquidAI worker error: ' . $e->getMessage());

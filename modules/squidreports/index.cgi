@@ -119,9 +119,13 @@ foreach $daypath (@days) {
     open FF,"<$daypath/.total" or MyDie("can't open file $daypath/.total<br>"); 
     $user=<FF>;chomp $user;$user=~s/^user: //;
     $size=<FF>;chomp $size;$size=~s/^size: //;
+    $overuser=0;
+    while (<FF>) {
+        my (undef, $bytes) = split;
+        ++$overuser if defined($bytes) && $bytes > $perusertrafficlimit;
+    }
     close FF;
 
-    $overuser=GetFeatures($daypath,"overuser","?");
     $cachehit=GetFeatures($daypath,"cachehit%","?");
    
     $cachehittotal+=$cachehit;

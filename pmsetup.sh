@@ -451,7 +451,7 @@ deploy_squid_template() {
     cp -f config/squid/squid.conf /etc/squid/squid.conf \
         || abort "cannot write /etc/squid/squid.conf -abort"
     failure_message="cannot edit squid.conf"
-    sed -i "s:192.168.0.0/24:$RANGE:g; s:192.168.0.10:$SERVER_IP:g" /etc/squid/squid.conf
+    sed -i "s:192[.]168[.]0[.]10:$SERVER_IP:g; s:192[.]168[.]0[.]0/24:$RANGE:g" /etc/squid/squid.conf
     info "squid.conf deployed for $RANGE"
     failure_message="cannot create Squid cache directories"
     mkdir -p /var/spool/squid/rock

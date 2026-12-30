@@ -697,7 +697,7 @@ function updateStats() {
   document.getElementById('sTotal').textContent = ALL.length.toLocaleString();
   document.getElementById('sCapNote').style.display = (CUR.length > RENDER_CAP) ? '' : 'none';
   document.getElementById('sHit').textContent =
-    ALL.filter(function(r){return r.cache_code==='TCP_HIT'||r.cache_code==='TCP_MEM_HIT';}).length.toLocaleString();
+    ALL.filter(function(r){return r.cache_code.indexOf('HIT')!==-1;}).length.toLocaleString();
   document.getElementById('sMiss').textContent =
     ALL.filter(function(r){return r.cache_code.indexOf('MISS')!==-1;}).length.toLocaleString();
   document.getElementById('sDeny').textContent =

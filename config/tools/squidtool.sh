@@ -357,6 +357,7 @@ report_traffic() {
             if (match($7, /https?:\/\/[^\/]+/)) {
                 host = substr($7, RSTART, RLENGTH)
                 sub(/^https?:\/\//, "", host)
+                sub(/:[0-9]+$/, "", host)
                 if (host != "") { print $3, host }
             }
             else if ($7 ~ /^[^\/]+:[0-9]+$/) { host = $7; sub(/:[0-9]+$/, "", host); print $3, host }
@@ -402,7 +403,7 @@ report_traffic() {
         echo "<div class='metric'><span class='metric-name'>Period</span><span class='metric-value'>${period_label}</span></div>"
         echo "<div class='metric'><span class='metric-name'>Rows</span><span class='metric-value'>${row_count}</span></div>"
         if [ "$alert_count" -gt 0 ]; then
-            echo "<div class='metric'><span class='metric-name'>Above ${SQUIDTOOL_ALERT_THRESHOLD} requests</span><span class='metric-value alert'>${alert_count}</span></div>"
+            echo "<div class='metric'><span class='metric-name'>${SQUIDTOOL_ALERT_THRESHOLD} requests or more</span><span class='metric-value alert'>${alert_count}</span></div>"
         fi
         echo "</div>"
         if [ "$row_count" -eq 0 ]; then

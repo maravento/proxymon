@@ -564,7 +564,7 @@ sub MakeReport(;$) {
 	  $tmp.=sprintf("%-20s %15s %15s %15s\n",$tuser,$totalsize{$tuser},$totalhit{$tuser},$totalputpost{$tuser});
 	  $tmpuser++;
 	  $tmpsize+=$totalsize{$tuser};
-	  $tmpoveruser++ if ($totalsize{$tuser} >= $perusertrafficlimit);
+	  $tmpoveruser++ if ($totalsize{$tuser} > $perusertrafficlimit);
 
 	  my ($repfh,$reptmp)=OpenAtomic("$reppath/$tuser");
 

@@ -25,9 +25,10 @@ close F;
 print "reportpath: $reportpath\n";
 die "can't found report folder `$reportpath`\nplease check \$reportpath variable, create if need\n" unless (-d "$reportpath");
 
-open F,">$reportpath/test.txt"         or die "can't create file in $reportpath folder, check privilege\n";
-close F;
-unlink "$reportpath/test.txt";
+use File::Temp ();
+my $probe = eval { File::Temp->new(DIR => $reportpath) } or die "can't create file in $reportpath folder, check privilege\n";
+close $probe or die "Cannot close test file\n";
+undef $probe;
 
 print "Lang      : $langpath/$lang\n";
 open F,"<$langpath/$lang.lng"          or die "can't open language file $langpath/$lang.lng, check \$lang variable\n";
@@ -147,6 +148,7 @@ sub CheckLogType($) {
 		$warning="log file is empty!, can't check log file format !!!!!\n";
 	}
 	
+    return 1 if $detected < 0 && $TestedLine > 0;
     # -1: nothing detected (empty log); the warning below already says so
     if ( $detected >= 0 && $detected != $squidlogtype ) {
 		print "WARNING: \$squidlogtype=$squidlogtype in squidreports.cfg, it's mean expected log type is '$LogName[$squidlogtype]'\n";

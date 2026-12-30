@@ -104,7 +104,7 @@ while (<FF>) {
   ($user,$size,$hit,$putpost)=split;
 
 
-  next if ($oversize && ($size < $perusertrafficlimit));
+  next if ($oversize && ($size <= $perusertrafficlimit));
 
   $percent     =sprintf("%2.1f",int($size*1000/$totalsize)/10);
   $printhit    =FineDec($hit);
