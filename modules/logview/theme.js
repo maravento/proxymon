@@ -5,6 +5,8 @@
 (function () {
   'use strict';
   var theme = 'dark';
+  // Spanish when the main browser language is Spanish, English otherwise
+  var spanish = /^es\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '');
   try { if (localStorage.getItem('logview_theme') === 'light') theme = 'light'; } catch (e) {}
 
   function sync(frame) {
@@ -20,8 +22,10 @@
     if (button) {
       button.textContent = theme === 'dark' ? '☀️' : '🌙';
       button.setAttribute('aria-pressed', String(theme === 'dark'));
-      button.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-      button.title = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+      button.title = theme === 'dark'
+        ? (spanish ? 'Cambiar al tema claro' : 'Switch to light theme')
+        : (spanish ? 'Cambiar al tema oscuro' : 'Switch to dark theme');
+      button.setAttribute('aria-label', button.title);
     }
     document.querySelectorAll('iframe').forEach(sync);
   }

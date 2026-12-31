@@ -38,6 +38,13 @@ sub safe_regex_match {
     return $matched;
 }
 
+# Text shown for the two internal labels; an ACL label is shown as written
+sub acl_name {
+    my ($label) = @_;
+    return $label eq 'Unknown ACL' ? $text{'unknown_acl'}
+         : $label eq 'Allowed Traffic' ? $text{'allowed_traffic'} : $label;
+}
+
 do (File::Basename::dirname(__FILE__).'/squidmon-standalone.pl');
 &init_config();
 &ReadParse();
@@ -440,7 +447,7 @@ if ($total > 0) {
 
 } else {
     print "<div style='text-align: center; padding: 40px; color: #000000 !important;'>";
-    print "No traffic data available for the last $time_range hours";
+    print "$text{'no_traffic'} $time_range $text{'stat_hours'}";
     print "</div>";
 }
 
@@ -479,8 +486,8 @@ if (@monitored_acls > 0) {
             }
 
             print "<tr>";
-            print "<td><strong>" . escape_html($acl_label) . "</strong></td>";
-            print "<td><span class='badge " . ($acl_type eq 'regex' ? 'badge-blocked' : 'badge-allowed') . "'>$acl_type</span></td>";
+            print "<td><strong>" . escape_html(acl_name($acl_label)) . "</strong></td>";
+            print "<td><span class='badge " . ($acl_type eq 'regex' ? 'badge-blocked' : 'badge-allowed') . "'>" . ($text{"acl_type_$acl_type"} || $acl_type) . "</span></td>";
             print "<td>" . format_number($hits) . "</td>";
             print "<td>$percentage%</td>";
             print "<td>";
@@ -884,7 +891,7 @@ foreach my $client (sort @clients_to_show) {
         $has_visible_rows = 1;
 
         print "<tr>";
-        print "<td style='padding: 8px;'><strong>" . escape_html($acl) . "</strong></td>";
+        print "<td style='padding: 8px;'><strong>" . escape_html(acl_name($acl)) . "</strong></td>";
         print "<td style='padding: 8px; text-align: center; color: #dc3545;'><strong>$b</strong></td>";
         print "<td style='padding: 8px; text-align: center; color: #28a745;'><strong>$a</strong></td>";
         print "<td style='padding: 8px; text-align: center;'><strong>$t</strong></td>";
@@ -945,7 +952,7 @@ foreach my $client (sort @clients_to_show) {
 
     if (!$has_visible_rows) {
         print "<tr><td colspan='4' style='padding: 15px; text-align: center; color: #6c757d;'>";
-        print "No data matches the current filters for this client";
+        print "$text{'no_filter_match'}";
         print "</td></tr>";
     }
 
@@ -960,7 +967,7 @@ print "</div>"; # End dashboard-container
 if ($auto_refresh eq '1') {
     print <<AUTOREFRESH;
 <div class='refresh-indicator' id='refreshIndicator'>
-🔄 Auto-refresh: <span id='countdown'>$refresh_interval</span>s
+🔄 $text{auto_refresh}: <span id='countdown'>$refresh_interval</span>s
 </div>
 
 <script>

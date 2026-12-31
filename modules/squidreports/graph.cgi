@@ -234,7 +234,7 @@ sub InitGraph() {
 
     #axis name
     $im->stringUp( gdLargeFont, 20 - 15, 248 - 9, "BYTES", $dimgray );
-    $im->string( gdLargeFont, 330 + 15, $mmaxy + 20, "DAYS", $dimgray );
+    $im->string( gdLargeFont, 330 + 15, $mmaxy + 20, Msg("MSG_GRAPH_DAYS"), $dimgray );
 } ## end sub InitGraph($$$)
 
 
@@ -246,6 +246,7 @@ if ( $mode eq "month" ) { $max = $graphmaxall;  $varname="graphmaxall";}
 $max=1 if ($max == 0); #div0 protection
 
 if ( $png == 1 ) {
+    InitUserLANG();
     print "Content-type: image/png\n\n";
     # create a new image
     $im = new GD::Image( 720, $mmaxy + 40 );

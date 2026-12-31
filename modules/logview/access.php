@@ -49,7 +49,7 @@ html.dark body .table-wrap::-webkit-scrollbar-track{background:#0f1117}
 html.dark body .table-wrap::-webkit-scrollbar-thumb{background:#2d3748}
 html.dark body .TCP_HIT{background:#1a3a1a;color:#68d391;border-color:#276749}
 html.dark body .TCP_MISS{background:#2d1f40;color:#d6bcfa;border-color:#553c9a}
-html.dark body .TCP_DENIED{background:#2d1515;color:#fc8181;border-color:#742a2a}
+html.dark body .TCP_DENIED,html.dark body .TCP_DENIED_REPLY{background:#2d1515;color:#fc8181;border-color:#742a2a}
 html.dark body .TCP_TUNNEL{background:#1a2a3a;color:#90cdf4;border-color:#2b6cb0}
 html.dark body .TCP_MEM_HIT{background:#1a3a1a;color:#9ae6b4;border-color:#276749}
 html.dark body .TCP_REFRESH_HIT{background:#2d2500;color:#f6e05e;border-color:#744210}
@@ -233,7 +233,7 @@ tbody td{
 .pill{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.3px}
 .TCP_HIT{background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7}
 .TCP_MISS{background:#f3e5f5;color:#6a1b9a;border:1px solid #ce93d8}
-.TCP_DENIED{background:#ffebee;color:#c62828;border:1px solid #ef9a9a}
+.TCP_DENIED,.TCP_DENIED_REPLY{background:#ffebee;color:#c62828;border:1px solid #ef9a9a}
 .TCP_TUNNEL{background:#e3f2fd;color:#1565c0;border:1px solid #90caf9}
 .TCP_MEM_HIT{background:#e8f5e9;color:#1b5e20;border:1px solid #81c784}
 .TCP_REFRESH_HIT{background:#fff8e1;color:#f57f17;border:1px solid #ffe082}
@@ -318,6 +318,7 @@ tbody td{
     <option value="TCP_MISS">TCP_MISS</option>
     <option value="TCP_MISS_ABORTED">TCP_MISS_ABORTED</option>
     <option value="TCP_DENIED">TCP_DENIED</option>
+    <option value="TCP_DENIED_REPLY">TCP_DENIED_REPLY</option>
     <option value="TCP_TUNNEL">TCP_TUNNEL</option>
     <option value="TCP_MEM_HIT">TCP_MEM_HIT</option>
     <option value="TCP_REFRESH_HIT">TCP_REFRESH_HIT</option>
@@ -416,6 +417,79 @@ tbody td{
 </div>
 
 <script>
+// Spanish when the main browser language is Spanish, English otherwise.
+// Keys are the English texts; a text without an entry is shown as written.
+var ES=/^es\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?{
+  "Search logs…": "Buscar en los registros…",
+  "Search IP, URL, user, method or HTTP code": "Buscar IP, URL, usuario, método o código HTTP",
+  "Search access.log and access.log.1": "Buscar en access.log y access.log.1",
+  "🔎 Search": "🔎 Buscar",
+  "All cache codes": "Todos los códigos de caché",
+  "All HTTP": "Todos los HTTP",
+  "Last 200 lines": "Últimas 200 líneas",
+  "Last 500 lines": "Últimas 500 líneas",
+  "Last 1,000 lines": "Últimas 1000 líneas",
+  "Last 2,000 lines": "Últimas 2000 líneas",
+  "Last 5,000 lines": "Últimas 5000 líneas",
+  "Refresh: 1s": "Actualizar: 1s",
+  "Refresh: 3s": "Actualizar: 3s",
+  "Refresh: 5s": "Actualizar: 5s",
+  "Refresh: 10s": "Actualizar: 10s",
+  "Refresh: 30s": "Actualizar: 30s",
+  "🔄 Reload": "🔄 Recargar",
+  "Click to pause/resume": "Clic para pausar o reanudar",
+  "LIVE": "EN VIVO",
+  "PAUSED": "EN PAUSA",
+  "🔎 Search:": "🔎 Búsqueda:",
+  "results in access.log and access.log.1": "resultados en access.log y access.log.1",
+  "(latest 5000 only)": "(solo los 5000 más recientes)",
+  "✕ Back to live": "✕ Volver a en vivo",
+  "Back to live view": "Volver a la vista en vivo",
+  "Showing": "Mostrando",
+  "of": "de",
+  "(display limited to 1000 rows — refine your filter)": "(se muestran 1000 filas como máximo: ajuste el filtro)",
+  "DENIED:": "DENEGADAS:",
+  "Timestamp": "Fecha y hora",
+  "IP Client": "IP del cliente",
+  "Cache Code": "Código de caché",
+  "Method": "Método",
+  "Size": "Tamaño",
+  "User": "Usuario",
+  "No results for this search": "Sin resultados para esta búsqueda",
+  "new rows — click to view": "filas nuevas: clic para verlas",
+  "Loading...": "Cargando...",
+  "Searching...": "Buscando...",
+  "Searching access.log and access.log.1...": "Buscando en access.log y access.log.1...",
+  "✕ Live mode": "✕ Modo en vivo",
+  "Exit search, back to live view": "Salir de la búsqueda y volver a la vista en vivo",
+  "Cannot reach api.php": "No se puede conectar con api.php",
+  "Log file not found.": "No se encontró el archivo de registro.",
+  "Log file not readable. Check server permissions.": "No se puede leer el archivo de registro. Revise los permisos del servidor.",
+  "Invalid search term. Only alphanumeric characters, dots, dashes, colons, slashes and @ are allowed.": "Término de búsqueda no válido. Solo se admiten letras, números, puntos, guiones, dos puntos, barras y @.",
+  "Cannot search the log: grep could not start.": "No se puede buscar en el registro: grep no pudo iniciarse.",
+  "Search exceeded the 20-second limit. No results returned.": "La búsqueda superó el límite de 20 segundos. No hay resultados.",
+  "Log file became unreadable.": "El archivo de registro dejó de poder leerse."
+}:null;
+function tx(text,values){
+  var out=(ES&&ES[text])||String(text);
+  return values?out.replace(/\{(\w+)\}/g,function(mark,key){return key in values?values[key]:mark}):out;
+}
+if(ES){
+  document.documentElement.lang='es';
+  var uiNodes=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+  while(uiNodes.nextNode()){
+    var uiText=uiNodes.currentNode.data.trim();
+    if(ES[uiText])uiNodes.currentNode.data=uiNodes.currentNode.data.replace(uiText,ES[uiText]);
+  }
+  ['title','placeholder','aria-label','label'].forEach(function(name){
+    document.querySelectorAll('['+name+']').forEach(function(node){
+      if(ES[node.getAttribute(name)])node.setAttribute(name,ES[node.getAttribute(name)]);
+    });
+  });
+}
+</script>
+
+<script>
 // ── State ─────────────────────────────────────────────────────────────
 var ALL = [];
 var CUR = [];
@@ -452,7 +526,7 @@ function hl(text, q) {
 }
 
 function pillClass(c) {
-  var known = ['TCP_HIT','TCP_MISS','TCP_DENIED','TCP_TUNNEL','TCP_MEM_HIT',
+  var known = ['TCP_HIT','TCP_MISS','TCP_DENIED','TCP_DENIED_REPLY','TCP_TUNNEL','TCP_MEM_HIT',
                'TCP_REFRESH_HIT','TCP_REFRESH_MISS','TCP_MISS_ABORTED',
                'TCP_REFRESH_UNMODIFIED','TCP_REFRESH_MODIFIED','NONE_NONE'];
   return known.indexOf(c) !== -1 ? c : 'pill-other';
@@ -493,7 +567,7 @@ function reload() {
   ALL = []; CUR = []; fileOffset = 0; fileId = '';
   newRowCount = 0;
   document.getElementById('tbody').innerHTML =
-    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">Loading...</td></tr>';
+    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">' + tx('Loading...') + '</td></tr>';
   document.getElementById('errorMsg').innerHTML = '';
 
   var lines = document.getElementById('fLines').value;
@@ -514,7 +588,7 @@ function reload() {
       if (liveOn) startPoll();
     })
     .catch(function(e) {
-      showError('Cannot reach api.php — ' + e.message);
+      showError(tx('Cannot reach api.php') + ' — ' + e.message);
       isLoading = false;
     });
 }
@@ -541,10 +615,10 @@ function grepSearch() {
   grepMode = true;
 
   var btn = document.getElementById('btnGrep');
-  btn.innerHTML = '<span class="spinner"></span> Searching...';
+  btn.innerHTML = '<span class="spinner"></span> ' + tx('Searching...');
 
   document.getElementById('tbody').innerHTML =
-    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">Searching access.log and access.log.1...</td></tr>';
+    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#90a4ae">' + tx('Searching access.log and access.log.1...') + '</td></tr>';
   document.getElementById('errorMsg').innerHTML = '';
 
   fetch('api.php?grep=' + encodeURIComponent(q))
@@ -572,22 +646,22 @@ function grepSearch() {
     .catch(function(e) {
       isLoading = false;
       closeGrep(false);
-      showError('Cannot reach api.php — ' + e.message);
+      showError(tx('Cannot reach api.php') + ' — ' + e.message);
     });
 }
 
 function setGrepBtnOn() {
   var btn = document.getElementById('btnGrep');
   btn.classList.add('grep-on');
-  btn.innerHTML = '✕ Live mode';
-  btn.title = 'Exit search, back to live view';
+  btn.innerHTML = tx('✕ Live mode');
+  btn.title = tx('Exit search, back to live view');
 }
 
 function resetGrepBtn() {
   var btn = document.getElementById('btnGrep');
   btn.classList.remove('grep-on');
-  btn.innerHTML = '🔎 Search';
-  btn.title = 'Search access.log and access.log.1';
+  btn.innerHTML = tx('🔎 Search');
+  btn.title = tx('Search access.log and access.log.1');
 }
 
 function closeGrep(silent) {
@@ -609,7 +683,7 @@ function clearPoll() {
 
 var pollInFlight = false;
 function poll() {
-  if (!liveOn || grepMode || pollInFlight) return;
+  if (!liveOn || grepMode || isLoading || pollInFlight) return;
   pollInFlight = true;
   var pollVersion = viewVersion;
 
@@ -658,12 +732,12 @@ function toggleLive() {
   if (liveOn) {
     badge.className = 'live-badge';
     dot.className   = 'dot pulse';
-    lbl.textContent = 'LIVE';
+    lbl.textContent = tx('LIVE');
     if (!grepMode) startPoll();
   } else {
     badge.className = 'live-badge paused';
     dot.className   = 'dot paused';
-    lbl.textContent = 'PAUSED';
+    lbl.textContent = tx('PAUSED');
     clearPoll();
   }
 }
@@ -701,7 +775,7 @@ function updateStats() {
   document.getElementById('sMiss').textContent =
     ALL.filter(function(r){return r.cache_code.indexOf('MISS')!==-1;}).length.toLocaleString();
   document.getElementById('sDeny').textContent =
-    ALL.filter(function(r){return r.cache_code==='TCP_DENIED';}).length.toLocaleString();
+    ALL.filter(function(r){return r.cache_code.indexOf('DENIED')!==-1;}).length.toLocaleString();
 }
 
 function rowHTML(r, q, rowClass) {
@@ -790,7 +864,7 @@ function jumpToTop() {
 // ── Error display ─────────────────────────────────────────────────────
 function showError(msg) {
   document.getElementById('errorMsg').innerHTML =
-    '<div class="error-msg">⚠️ ' + esc(msg) + '</div>';
+    '<div class="error-msg">⚠️ ' + esc(tx(msg)) + '</div>';
   document.getElementById('tbody').innerHTML = '';
 }
 

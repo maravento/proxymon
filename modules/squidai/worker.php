@@ -182,6 +182,7 @@ function prune_cache(string $dir, int $ttl): void {
 // A date that does not exist in the calendar is rejected.
 function normalizeDate(string $date): string {
     if ($date === 'today' || $date === '') return date('Y-m-d');
+    if ($date === 'yesterday') return date('Y-m-d', strtotime('yesterday'));
     if (preg_match('~^(\d{2})/(\d{2})/(\d{4})$~', $date, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
         return $m[3] . '-' . $m[2] . '-' . $m[1];
     }
@@ -1040,6 +1041,11 @@ function getBlockedByType(string $type, string $date = 'today'): array {
         }
     }
 
+    // The logs only cover recent days, so a past day needs its own report
+    if ($hoy !== date('Y-m-d') && !is_file(REPORT_STATS_DIR . '/' . str_replace('-', '', $hoy) . '/.denied')) {
+        return ['error' => msg('no_network_report')];
+    }
+
     $usersData = getUsers();
     $userMap   = [];
     foreach ($usersData['users'] ?? [] as $u) {
@@ -1106,7 +1112,9 @@ function getBlockedByType(string $type, string $date = 'today'): array {
 
     $denied = deniedReport($hoy);
     $totalBytes = $denied ? null : 0;
-    foreach (deniedRows($hoy, null, $denied) as [$client, $url, $bytes]) {
+    // An empty report of a past day means that nothing was denied
+    $rows = ($denied || $hoy === date('Y-m-d')) ? deniedRows($hoy, null, $denied) : [];
+    foreach ($rows as [$client, $url, $bytes]) {
         if (!preg_match('/^\d{1,3}(\.\d{1,3}){3}$/', $client)) continue;
         if (in_array($client, $skipIps)) continue;
 
@@ -1214,6 +1222,7 @@ function getBlockedByType(string $type, string $date = 'today'): array {
 
     return [
         'type'        => $type,
+        'date'        => $hoy,
         'incidents'   => $results,
         'count'       => count($results),
         'total_bytes' => $totalBytes,

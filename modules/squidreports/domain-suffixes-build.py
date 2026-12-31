@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
+# FILE: squidreports/domain-suffixes-build.py
 """
 Public Suffix List builder for proxymon
-FILE: squidreports/domain-suffixes-build.py
 """
 
 # Called by domain-suffixes-update.sh: validates the downloaded PSL (argv 1),

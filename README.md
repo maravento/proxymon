@@ -452,9 +452,9 @@ sudo bash pmsetup.sh --help   # or -h
 | SquidAI | Squidreports reports, `access.log` and `access.log.1` | Informes de Squidreports, `access.log` y `access.log.1` | Available report history and uncompressed logs / Histórico disponible en informes y registros sin comprimir |
 | `squidtool.sh` | `access.log` and every rotated file | `access.log` y todos los rotados | Full retention / Retención completa |
 
-SquidAI uses the daily Squidreports `.denied` file for blocked domains, patterns, TLDs and direct IPv4 incidents. If the report is missing or empty, it reads the active log and its first rotation. Denied reports do not include byte counts.
+SquidAI uses the daily Squidreports `.denied` file for blocked domains, patterns, TLDs and direct IPv4 incidents. If today's report is missing or empty, it reads the active log and its first rotation. For past days, blocked access and security queries require that day's report; user reports still fall back to the logs. Denied reports do not include byte counts.
 
-SquidAI usa el archivo diario `.denied` de Squidreports para consultar bloqueos por dominio, patrón, TLD y acceso directo a IPv4. Si el informe falta o está vacío, lee el registro activo y su primera rotación. Los informes de solicitudes denegadas no incluyen los bytes.
+SquidAI usa el archivo diario `.denied` de Squidreports para consultar bloqueos por dominio, patrón, TLD y acceso directo a IPv4. Si el informe de hoy falta o está vacío, lee el registro activo y su primera rotación. En días pasados, las consultas de bloqueos y seguridad requieren el informe de ese día; los informes de usuario siguen recurriendo a los registros. Los informes de solicitudes denegadas no incluyen los bytes.
 
 ### Modules
 
@@ -1281,7 +1281,7 @@ MAX_BANDWIDTH_MONTH=20G
 
 | Message | Description | Descripción |
 | ------- | ----------- | ----------- |
-| <img src="./img/logview-codes.png" width="150"> | Filters by Squid cache code: TCP_HIT (cached), TCP_MISS (origin), TCP_MISS_ABORTED (aborted), TCP_DENIED (blocked), TCP_TUNNEL (HTTPS), TCP_MEM_HIT (memory cache), TCP_REFRESH_HIT/MISS (revalidated), TCP_REFRESH_UNMODIFIED/MODIFIED (revalidation result), NONE_NONE (invalid/error request). | Filtra por código de caché de Squid: TCP_HIT (caché), TCP_MISS (origen), TCP_MISS_ABORTED (abortado), TCP_DENIED (bloqueado), TCP_TUNNEL (HTTPS), TCP_MEM_HIT (memoria), TCP_REFRESH_HIT/MISS (revalidado), TCP_REFRESH_UNMODIFIED/MODIFIED (resultado de revalidación), NONE_NONE (solicitud inválida/error). |
+| <img src="./img/logview-codes.png" width="150"> | Filters by Squid cache code: TCP_HIT (cached), TCP_MISS (origin), TCP_MISS_ABORTED (aborted), TCP_DENIED (blocked), TCP_DENIED_REPLY (response blocked, for example over the size limit), TCP_TUNNEL (HTTPS), TCP_MEM_HIT (memory cache), TCP_REFRESH_HIT/MISS (revalidated), TCP_REFRESH_UNMODIFIED/MODIFIED (revalidation result), NONE_NONE (invalid/error request). | Filtra por código de caché de Squid: TCP_HIT (caché), TCP_MISS (origen), TCP_MISS_ABORTED (abortado), TCP_DENIED (bloqueado), TCP_DENIED_REPLY (respuesta bloqueada, por ejemplo al superar el límite de tamaño), TCP_TUNNEL (HTTPS), TCP_MEM_HIT (memoria), TCP_REFRESH_HIT/MISS (revalidado), TCP_REFRESH_UNMODIFIED/MODIFIED (resultado de revalidación), NONE_NONE (solicitud inválida/error). |
 | <img src="./img/logview-http.png" width="150"> | Filters by HTTP response code: 200, 206, 301, 302, 400, 403, 404, 500. Color-coded: green (2xx), yellow (3xx), red (4xx/5xx). | Filtra por código de respuesta HTTP: 200, 206, 301, 302, 400, 403, 404, 500. Colores: verde (2xx), amarillo (3xx), rojo (4xx/5xx). |
 | <img src="./img/logview-lines.png" width="150"> | Number of lines loaded from access.log on startup: 200, 500, 1,000, 2,000, or 5,000. | Número de líneas cargadas desde access.log al inicio: 200, 500, 1.000, 2.000 o 5.000. |
 | <img src="./img/logview-refresh.png" width="150"> | Polling interval for new entries: 1s (default), 3s, 5s, 10s, or 30s. | Intervalo de sondeo para nuevas entradas: 1 s (predeterminado), 3 s, 5 s, 10 s o 30 s. |
@@ -1461,7 +1461,7 @@ MAX_BANDWIDTH_MONTH=20G
 </table>
 
 ```bash
-sudo /etc/proxymon/tools/squidtool.sh
+sudo bash /etc/proxymon/tools/squidtool.sh
 ```
 
 > Both functions read `access.log` and every rotated file, compressed or not, so they cover the full retention period set in `/etc/logrotate.d/squid`.

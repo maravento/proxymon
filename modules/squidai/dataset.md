@@ -518,7 +518,7 @@ FILE: squidai/dataset.md
 |-------|----|----|
 | titleBlockedDomains | 🚫 Accesos a dominios bloqueados | 🚫 Blocked domain accesses |
 | titleBlockedTlds    | 🌐 Accesos a TLDs bloqueados     | 🌐 Blocked TLD accesses    |
-| securityNone        | ✅ Sin incidentes de seguridad hoy. | ✅ No security incidents today. |
+| securityNone        | ✅ Sin incidentes de seguridad — {date}. | ✅ No security incidents — {date}. |
 | incompleteLists     | Resultados incompletos. Listas de bloqueo ausentes: {files} | Incomplete results. Missing blocklists: {files} |
 
 ### Plantillas con parámetros | Parameter templates
@@ -538,7 +538,7 @@ FILE: squidai/dataset.md
 | recordCount       | ({n} registros) | ({n} records) |
 | errRealname       | ⚠️ No se pudo leer realname.cfg: {e} | ⚠️ Could not read realname.cfg: {e} |
 | errGeneric        | ❌ Error: {e} | ❌ Error: {e} |
-| securitySummary   | 🔴 Incidentes de Seguridad — {total} equipos afectados: <span style="color:var(--red);font-family:var(--mono);font-size:12px">{crit} CRITICAL</span> · <span style="color:var(--amber);font-family:var(--mono);font-size:12px">{high} HIGH</span> · <span style="color:var(--text-muted);font-family:var(--mono);font-size:12px">{med} MEDIUM</span> | 🔴 Security Incidents — {total} affected host(s): <span style="color:var(--red);font-family:var(--mono);font-size:12px">{crit} CRITICAL</span> · <span style="color:var(--amber);font-family:var(--mono);font-size:12px">{high} HIGH</span> · <span style="color:var(--text-muted);font-family:var(--mono);font-size:12px">{med} MEDIUM</span> |
+| securitySummary   | 🔴 Incidentes de Seguridad — {date} — {total} equipos afectados: <span style="color:var(--red);font-family:var(--mono);font-size:12px">{crit} CRITICAL</span> · <span style="color:var(--amber);font-family:var(--mono);font-size:12px">{high} HIGH</span> · <span style="color:var(--text-muted);font-family:var(--mono);font-size:12px">{med} MEDIUM</span> | 🔴 Security Incidents — {date} — {total} affected host(s): <span style="color:var(--red);font-family:var(--mono);font-size:12px">{crit} CRITICAL</span> · <span style="color:var(--amber);font-family:var(--mono);font-size:12px">{high} HIGH</span> · <span style="color:var(--text-muted);font-family:var(--mono);font-size:12px">{med} MEDIUM</span> |
 
 ### Labels de tabla | Table labels
 
@@ -574,7 +574,7 @@ FILE: squidai/dataset.md
 | noAnswer         | Sin respuesta. | No answer. |
 | langInstruction  | Responde SIEMPRE en español, aunque la consulta esté en otro idioma. Usa español para el texto, los títulos y las tablas. | Respond ALWAYS in English, even if the query is in another language. Use English for text, headings, and tables. |
 | queryFullReport | Informe completo para | Full report for |
-| noRecordsToday | sin registros hoy. | no records today. |
+| noRecords | sin registros. | no records. |
 
 ---
 

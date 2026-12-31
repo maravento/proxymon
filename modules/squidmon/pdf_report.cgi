@@ -8,7 +8,7 @@ use File::Basename ();
 print "Content-type: text/html; charset=utf-8\n\n";
 
 # Variables
-our (%config, %in, $config_file, %config_defaults);
+our (%config, %in, %text, $config_file, %config_defaults);
 
 eval {
     # load config
@@ -41,7 +41,7 @@ eval {
     %stats = (total_requests => 0, blocked_requests => 0, allowed_requests => 0);
 
     if (!-f $log_file) {
-        print "<p><strong>Squid log file not found:</strong> <code>" . escape_html($log_file) . "</code></p>";
+        print "<p><strong>$text{'error_log_not_found'}:</strong> <code>" . escape_html($log_file) . "</code></p>";
         return;
     }
 
@@ -82,12 +82,9 @@ eval {
     }
 
     # HTML output
+    print "<!DOCTYPE html>\n<html lang='$text{'lang_code'}'>\n<head>\n<meta charset=\"UTF-8\">\n";
+    print "<title>Proxy Monitor - $text{'pdf_title'}</title>\n";
     print <<'HTMLHEAD';
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<title>Proxy Monitor - Traffic Report</title>
 <style>
 body { font-family: Arial, sans-serif; margin:20px; color:#000; font-size:12px; }
 .header { text-align:center; border-bottom:2px solid #333; padding-bottom:10px; margin-bottom:20px; }
@@ -106,47 +103,47 @@ td { padding:8px; border:1px solid #ddd; vertical-align:top; }
 <div class="header">
 HTMLHEAD
 
-    my $time_label = ($time_range == 24) ? "Last 24 Hours"
-                   : ($time_range == 168) ? "Last 7 Days"
-                   : ($time_range == 720) ? "Last 30 Days"
-                   : "Last $time_range Hours";
+    my $time_label = ($time_range == 24) ? $text{'range_24h'}
+                   : ($time_range == 168) ? $text{'range_7d'}
+                   : ($time_range == 720) ? $text{'range_30d'}
+                   : "$text{'stat_last'} $time_range $text{'stat_hours'}";
     if (defined $oldest_read && $oldest_read > $time_threshold) {
-        # English month names, like the rest of the report, whatever the server locale
-        my @months = qw(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec);
+        # Month names in the report language, whatever the server locale
+        my @months = split(/ /, $text{'months_short'});
         my $short_date = sub {
             my @t = localtime($_[0]);
             return sprintf('%02d %s %02d:%02d', $t[3], $months[$t[4]], $t[2], $t[1]);
         };
-        $time_label .= ' — data only from ' . $short_date->($first_used)
-            . ' to ' . $short_date->($last_used);
+        $time_label .= " — $text{'pdf_data_from'} " . $short_date->($first_used)
+            . " $text{'pdf_data_to'} " . $short_date->($last_used);
     }
 
     if ($specific_client) {
-        print "<h1>Proxy Monitor - Client Traffic Report: " . escape_html($specific_client) . "</h1>";
+        print "<h1>Proxy Monitor - $text{'pdf_client_title'}: " . escape_html($specific_client) . "</h1>";
     } else {
-        print "<h1>Proxy Monitor - Traffic Report</h1>";
+        print "<h1>Proxy Monitor - $text{'pdf_title'}</h1>";
     }
-    print "<p>Generated on: " . scalar(localtime) . "</p>";
-    print "<p>Time Period: $time_label</p></div>";
+    print "<p>$text{'pdf_generated'}: " . do { my @n = localtime; sprintf('%04d-%02d-%02d %02d:%02d:%02d', $n[5]+1900, $n[4]+1, @n[3,2,1,0]) } . "</p>";
+    print "<p>$text{'time_period'}: $time_label</p></div>";
 
     my $total = $stats{total_requests} || 1;
     my $allowed_p = sprintf("%.1f", ($stats{allowed_requests}/$total)*100);
     my $blocked_p = sprintf("%.1f", ($stats{blocked_requests}/$total)*100);
 
     print "<div class='summary'>";
-    print "<h2>📊 Traffic Summary</h2>";
-    print "<p><strong>Total Requests:</strong> <span class='traffic'>" . format_number($stats{total_requests}) . "</span></p>";
-    print "<p><strong>Allowed:</strong> <span class='allowed'>" . format_number($stats{allowed_requests}) . " ($allowed_p%)</span></p>";
-    print "<p><strong>Blocked:</strong> <span class='blocked'>" . format_number($stats{blocked_requests}) . " ($blocked_p%)</span></p>";
-    print "<p><strong>Unique Clients:</strong> " . format_number(scalar keys %client_traffic) . "</p>";
+    print "<h2>📊 $text{'pdf_summary'}</h2>";
+    print "<p><strong>$text{'stat_total_requests'}:</strong> <span class='traffic'>" . format_number($stats{total_requests}) . "</span></p>";
+    print "<p><strong>$text{'stat_allowed'}:</strong> <span class='allowed'>" . format_number($stats{allowed_requests}) . " ($allowed_p%)</span></p>";
+    print "<p><strong>$text{'stat_blocked'}:</strong> <span class='blocked'>" . format_number($stats{blocked_requests}) . " ($blocked_p%)</span></p>";
+    print "<p><strong>$text{'pdf_unique'}:</strong> " . format_number(scalar keys %client_traffic) . "</p>";
     print "</div>";
 
     print "<div class='no-print' style='background:#ffeb3b;padding:10px;border-radius:5px;'>";
-    print "💾 To save: Press <b>Ctrl+P</b> → Select <b>Save as PDF</b>.</div>";
+    print "💾 $text{'pdf_save_hint'}</div>";
 
     # Table of main domains
-    print "<div class='section-title'>🌐 Top 15 Most Visited Domains</div><table>";
-    print "<tr><th>Domain</th><th>Total</th><th>Allowed</th><th>Blocked</th><th>Clients</th></tr>";
+    print "<div class='section-title'>🌐 $text{'pdf_top_domains'}</div><table>";
+    print "<tr><th>$text{'domain'}</th><th>$text{'total'}</th><th>$text{'stat_allowed'}</th><th>$text{'stat_blocked'}</th><th>$text{'pdf_clients'}</th></tr>";
     my $count = 0;
     for my $domain (sort { ($domain_stats{$b}{total}||0) <=> ($domain_stats{$a}{total}||0) } keys %domain_stats) {
         last if $count++ >= 15;
@@ -159,8 +156,8 @@ HTMLHEAD
     print "</table>";
 
     # Traffic by hour
-    print "<div class='section-title'>🕒 Traffic by Hour</div><table>";
-    print "<tr><th>Hour</th><th>Total</th><th>Allowed</th><th>Blocked</th><th>Block Rate</th></tr>";
+    print "<div class='section-title'>🕒 $text{'pdf_by_hour'}</div><table>";
+    print "<tr><th>$text{'pdf_hour'}</th><th>$text{'total'}</th><th>$text{'stat_allowed'}</th><th>$text{'stat_blocked'}</th><th>$text{'pdf_rate'}</th></tr>";
     for my $hour (sort { $a <=> $b } keys %hourly_stats) {
         my $t = $hourly_stats{$hour}{total} || 0;
         my $a = $hourly_stats{$hour}{Allowed} || 0;
@@ -171,8 +168,8 @@ HTMLHEAD
     print "</table>";
 
     # Top clients
-    print "<div class='section-title'>💻 Top 15 Clients by Traffic</div><table>";
-    print "<tr><th>Client IP</th><th>Total</th><th>Allowed</th><th>Blocked</th><th>Block Rate</th></tr>";
+    print "<div class='section-title'>💻 $text{'pdf_top_clients'}</div><table>";
+    print "<tr><th>$text{'client_ip'}</th><th>$text{'total'}</th><th>$text{'stat_allowed'}</th><th>$text{'stat_blocked'}</th><th>$text{'pdf_rate'}</th></tr>";
     my $client_count = 0;
     for my $client (sort { ($client_traffic{$b}{total}||0) <=> ($client_traffic{$a}{total}||0) } keys %client_traffic) {
         last if $client_count++ >= 15;
@@ -187,6 +184,6 @@ HTMLHEAD
 }; # end eval
 
 if ($@) {
-    print "<h3 style='color:red;'>Error generating report: $@</h3>";
+    print "<h3 style='color:red;'>" . ($text{'pdf_error'} // 'Error generating report') . ": $@</h3>";
 }
 

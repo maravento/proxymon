@@ -14,6 +14,9 @@ our ($reportpath,$analytics_networks,$analytics_domain_suffixes);
 require 'squidreports.cfg';
 require "paths.pl";
 require 'ReportAnalytics.pm';
+require 'WeeklyReport.pm';
+require 'common.pl';
+InitUserLANG();
 
 my $q=CGI->new;
 my %p=map { $_ => scalar($q->param($_) // '') } qw(year month day week period view network domain site user metric page);
@@ -25,21 +28,21 @@ $p{period} ||= $p{week} ne '' ? 'week' : $p{day} ne '' ? 'day' : $p{month} ne 'a
 print "Content-Type: text/html; charset=UTF-8\nCache-Control: no-store\n\n";
 sub h { return escapeHTML($_[0] // ''); }
 sub fail { print '<p role="alert">'.h($_[0]).'</p>'; exit; }
-fail('Invalid view') unless $p{view} =~ /^(series|mime|networks|domains|sites|denied)$/;
-fail('Invalid metric') unless $p{metric} =~ /^(bytes|requests|hit|miss|throughput|hit_rate|miss_rate|denied)$/;
-fail('Invalid period') unless $p{period} =~ /^(day|week|month|year)$/;
+fail(Msg('MSG_E_VIEW')) unless $p{view} =~ /^(series|mime|networks|domains|sites|denied)$/;
+fail(Msg('MSG_E_METRIC')) unless $p{metric} =~ /^(bytes|requests|hit|miss|throughput|hit_rate|miss_rate|denied)$/;
+fail(Msg('MSG_E_PERIOD')) unless $p{period} =~ /^(day|week|month|year)$/;
 $p{month}='all' if $p{period} eq 'year' || $p{period} eq 'week';
 $p{day}='' unless $p{period} eq 'day';
 $p{week}='' unless $p{period} eq 'week';
-fail('Select a month') if $p{period} =~ /^(day|month)$/ && $p{month} eq 'all';
-fail('Select a day') if $p{period} eq 'day' && $p{day} eq '';
-fail('Select an ISO week') if $p{period} eq 'week' && $p{week} eq '';
-fail('Invalid page') if $p{page} ne '' && ($p{page} !~ /^\d{1,8}$/ || $p{page}<1);
+fail(Msg('MSG_E_MONTH')) if $p{period} =~ /^(day|month)$/ && $p{month} eq 'all';
+fail(Msg('MSG_E_DAY')) if $p{period} eq 'day' && $p{day} eq '';
+fail(Msg('MSG_E_WEEK')) if $p{period} eq 'week' && $p{week} eq '';
+fail(Msg('MSG_E_PAGE')) if $p{page} ne '' && ($p{page} !~ /^\d{1,8}$/ || $p{page}<1);
 $p{page} ||= 1;
 $p{metric}='denied' if $p{view} eq 'denied';
 $p{metric}='requests' if $p{metric} eq 'denied' && $p{view} !~ /^(series|denied)$/;
 for (qw(month day week)) { $p{$_}=sprintf('%02d',$p{$_}) if $p{$_} =~ /^\d{1,2}$/; }
-for (qw(network domain site user)) { fail('Invalid filter') if length($p{$_})>512 || $p{$_} =~ /[\x00-\x1f]/; }
+for (qw(network domain site user)) { fail(Msg('MSG_E_FILTER')) if length($p{$_})>512 || $p{$_} =~ /[\x00-\x1f]/; }
 my %dates;
 my $valid=eval {
     for my $root ($reportpath,ReportAnalytics::statistics_root($reportpath)) {
@@ -47,19 +50,19 @@ my $valid=eval {
     }
     1;
 };
-fail('Invalid calendar date or ISO week') unless $valid;
+fail(Msg('MSG_E_DATE')) unless $valid;
 my $rules=$analytics_networks // [];
 my $extra_suffixes=$analytics_domain_suffixes // [];
-fail('Invalid analytics configuration') unless ref($rules) eq 'ARRAY' && ref($extra_suffixes) eq 'ARRAY';
+fail(Msg('MSG_E_CONFIG')) unless ref($rules) eq 'ARRAY' && ref($extra_suffixes) eq 'ARRAY';
 $valid=eval {$rules=ReportAnalytics::network_rules($main::proxymon_settings,$rules); 1};
-fail($@ || 'Invalid network configuration') unless $valid;
+fail($@ || Msg('MSG_E_CONFIG')) unless $valid;
 my @suffixes;
-open my $sf,'<',dirname(__FILE__).'/domain-suffixes.txt' or fail('Cannot read domain suffixes');
+open my $sf,'<',dirname(__FILE__).'/domain-suffixes.txt' or fail(Msg('MSG_E_SUFFIX_READ'));
 # The header line "# VERSION: 2026-10-17_..." dates the list for the notice
 my $suffix_version='';
 while (<$sf>) { chomp; $suffix_version=$1 if !$suffix_version && /^# VERSION: (\d{4}-\d{2}-\d{2})/; push @suffixes,$_ if $_ ne '' && !/^#/; }
-close $sf or fail('Cannot finish reading domain suffixes');
-for (@$extra_suffixes) { fail('Invalid domain suffix') unless defined && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/; push @suffixes,$_; }
+close $sf or fail(Msg('MSG_E_SUFFIX_READ'));
+for (@$extra_suffixes) { fail(Msg('MSG_E_SUFFIX')) unless defined && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/; push @suffixes,$_; }
 my %suffix_lookup=map {$_=>1} @suffixes;
 sub link_to {
     my (%change)=@_;
@@ -69,9 +72,9 @@ sub link_to {
 sub view_link { return link_to(view=>$_[0],network=>'',domain=>'',site=>'',user=>'',page=>1); }
 sub read_lines {
     my ($path)=@_;
-    open my $fh,'<',$path or fail('Cannot read selected report');
+    open my $fh,'<',$path or fail(Msg('MSG_E_READ'));
     my @lines=<$fh>;
-    close $fh or fail('Cannot finish reading selected report');
+    close $fh or fail(Msg('MSG_E_READ'));
     return @lines;
 }
 sub check_row {
@@ -87,7 +90,7 @@ sub read_data {
     my ($path)=@_;
     my $raw=join('',read_lines($path));
     my $x=eval {JSON::XS->new->decode($raw)};
-    fail('Invalid analytics data; regenerate the selected date') unless ref($x) eq 'HASH' && ($x->{version}//0)==1 && ref($x->{data}) eq 'HASH';
+    fail(Msg('MSG_E_DATA')) unless ref($x) eq 'HASH' && ($x->{version}//0)==1 && ref($x->{data}) eq 'HASH';
     my $d=$x->{data};
     my $ok=eval {
         for my $group (qw(mime hours clients sites)) {
@@ -102,7 +105,7 @@ sub read_data {
         }
         1;
     };
-    fail('Invalid analytics metrics; regenerate the selected date') unless $ok;
+    fail(Msg('MSG_E_DATA')) unless $ok;
     return $d;
 }
 sub rate { my ($r,$bytes,$ms)=@_; return ($r->{$ms}//0)>0 ? 1000*($r->{$bytes}//0)/$r->{$ms} : undef; }
@@ -127,7 +130,7 @@ for my $date (sort keys %dates) {
         my @lines=read_lines($originalfile); splice @lines,0,2;
         for (@lines) {
             my ($who,$size,$hits)=split;
-            fail('Invalid original report') unless defined($hits) && $size =~ /^\d+$/ && $hits =~ /^\d+$/;
+            fail(Msg('MSG_E_ORIGINAL')) unless defined($hits) && $size =~ /^\d+$/ && $hits =~ /^\d+$/;
             $original{$who}{bytes}+=$size; $original{$who}{requests}+=$hits;
         }
     }
@@ -168,7 +171,7 @@ for my $date (sort keys %dates) {
         chomp;
         my ($who,$time,$code,$url)=split /\t/,$_,4;
         next unless defined $url;
-        fail('Invalid denial time') unless $time =~ /^(\d\d):([0-5]\d):([0-5]\d)$/ && $1<24;
+        fail(Msg('MSG_E_DENIAL')) unless $time =~ /^(\d\d):([0-5]\d):([0-5]\d)$/ && $1<24;
         my $hour=$1;
         if ($p{view} eq 'series') {
             my $bucket=$p{period} eq 'day' ? "$hour:00" : $p{period} eq 'year' ? substr($date,0,6) : $date;
@@ -186,34 +189,34 @@ for my $date (sort keys %dates) {
         $denied_users{$host}{$who}=1;
     }
 }
-my %titles=(series=>'History',mime=>'MIME',networks=>'Networks',domains=>'Domains',sites=>'Sites',denied=>'Denied');
+my %titles=(series=>Msg('MSG_AN_HISTORY'),mime=>'MIME',networks=>Msg('MSG_AN_NETWORKS'),domains=>Msg('MSG_AN_DOMAINS'),sites=>Msg('MSG_AN_SITES'),denied=>Msg('MSG_AN_DENIED'));
 my $period=$p{period} eq 'week' ? "$p{year}-W$p{week}" : $p{year}.($p{month} ne 'all'?"-$p{month}":'').($p{day} ne ''?"-$p{day}":'');
-print '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squidreports · Analyze</title><link rel="stylesheet" href="analytics.css"></head><body><main><h1>Squidreports · Analyze</h1><nav aria-label="Reports"><a href="index.cgi?year='.$p{year}.'&amp;month='.$p{month}.'">Back to Reports</a>';
+print '<!doctype html><html lang="'.Msg('MSG_LANG_CODE').'"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squidreports · '.Msg('MSG_TPL_ANALYZE').'</title><link rel="stylesheet" href="analytics.css"></head><body><main><h1>Squidreports · '.Msg('MSG_TPL_ANALYZE').'</h1><nav aria-label="'.Msg('MSG_AN_REPORTS').'"><a href="index.cgi?year='.$p{year}.'&amp;month='.$p{month}.'">'.Msg('MSG_BACK_REPORTS').'</a>';
 my $detail='detailed.cgi?year='.$p{year}.'&amp;month='.$p{month}.($p{day} ne ''?'&amp;day='.$p{day}:'').($p{week} ne ''?'&amp;week='.$p{week}:'');
-print '<a href="'.$detail.'">Detail</a>';
+print '<a href="'.$detail.'">'.Msg('MSG_TPL_DETAIL').'</a>';
 print '<a'.($p{view} eq $_?' aria-current="page"':'').' href="'.view_link($_).'">'.$titles{$_}.'</a>' for qw(series mime networks domains sites denied);
-print '<button type="button" onclick="window.print()">Print</button></nav><form method="get"><label>Period <select name="period">';
-print '<option'.($p{period} eq $_?' selected':'').' value="'.$_.'">'.ucfirst($_).'</option>' for qw(day week month year);
+print '<button type="button" onclick="window.print()">'.Msg('MSG_PRINT').'</button></nav><form method="get"><label>'.Msg('MSG_WK_PERIOD').' <select name="period">';
+print '<option'.($p{period} eq $_?' selected':'').' value="'.$_.'">'.Msg('MSG_AN_'.uc $_).'</option>' for qw(day week month year);
 print '</select></label>';
 for my $spec ([year=>1970,9998],[month=>1,12],[day=>1,31],[week=>1,53]) {
     my ($name,$min,$max)=@$spec;
     my $value=$p{$name} eq 'all'?'':$p{$name};
-    print '<label>'.ucfirst($name).'<input type="number" name="'.$name.'" min="'.$min.'" max="'.$max.'" value="'.h($value).'"></label>';
+    print '<label>'.Msg('MSG_AN_'.uc $name).'<input type="number" name="'.$name.'" min="'.$min.'" max="'.$max.'" value="'.h($value).'"></label>';
 }
 for my $name (qw(view network domain site user)) {
     print '<input type="hidden" name="'.$name.'" value="'.h($p{$name}).'">' if $p{$name} ne '';
 }
-print '<label>Chart <select name="metric">';
-my %metrics=(bytes=>'Bytes',requests=>'Requests',hit=>'HIT bytes',miss=>'MISS bytes',throughput=>'Throughput',hit_rate=>'HIT throughput',miss_rate=>'MISS throughput',denied=>'Denied');
+print '<label>'.Msg('MSG_AN_CHART').' <select name="metric">';
+my %metrics=(bytes=>'Bytes',requests=>Msg('MSG_REQUESTS'),hit=>Msg('MSG_AN_HITB'),miss=>Msg('MSG_AN_MISSB'),throughput=>Msg('MSG_THROUGHPUT'),hit_rate=>Msg('MSG_AN_HITT'),miss_rate=>Msg('MSG_AN_MISST'),denied=>Msg('MSG_AN_DENIED'));
 print '<option'.($p{metric} eq $_?' selected':'').' value="'.$_.'">'.$metrics{$_}.'</option>' for qw(bytes requests hit miss throughput hit_rate miss_rate denied);
-print '</select></label><button>Apply</button></form><p>Use the selected period fields. Week uses ISO week numbering and ISO week-year.</p><h2>'.$titles{$p{view}}.' · '.h($period).'</h2>';
-for (qw(network domain site user)) { print '<p>'.ucfirst($_).': <strong>'.h($p{$_}).'</strong></p>' if $p{$_} ne ''; }
-print '<details class="notice"><summary>Incomplete statistics: '.scalar(@missing).' '.(@missing == 1 ? 'day' : 'days').' missing.</summary><p>Missing dates: '.h(join(', ', map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>Results cover available metrics only. Regenerate these dates from retained Squid logs.</p></details>' if @missing;
-print '<p class="notice">Domains are grouped with the Public Suffix List'.($suffix_version ne '' ? ' ('.h($suffix_version).')' : '').' and configured additions. Refresh it with domain-suffixes-update.sh.</p>' if $p{view} eq 'domains';
+print '</select></label><button>'.Msg('MSG_APPLY').'</button></form><p>'.Msg('MSG_AN_HELP').'</p><h2>'.$titles{$p{view}}.' · '.h($period).'</h2>';
+for (qw(network domain site user)) { print '<p>'.Msg('MSG_AN_'.uc $_).': <strong>'.h($p{$_}).'</strong></p>' if $p{$_} ne ''; }
+print '<details class="notice"><summary>'.WeeklyReport::missing_days('MSG_INCOMPLETE_STATS',scalar(@missing)).'</summary><p>'.Msg('MSG_UNAVAILABLE_DATES').' '.h(join(', ', map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>'.Msg('MSG_AN_MISSING').'</p></details>' if @missing;
+print '<p class="notice">'.sprintf(Msg('MSG_AN_SUFFIX'),$suffix_version ne '' ? ' ('.h($suffix_version).')' : '').'</p>' if $p{view} eq 'domains';
 if ($p{view} eq 'series') {
     my ($bytes,$requests)=(0,0);
     for (values %original) { $bytes+=$_->{bytes}; $requests+=$_->{requests}; }
-    print '<p class="summary">Original reports: '.fmtbytes($bytes).' · '.$requests.' requests · '.scalar(keys %original).' users/IPs.</p>';
+    print '<p class="summary">'.sprintf(Msg('MSG_AN_SUMMARY'),fmtbytes($bytes),$requests,scalar(keys %original)).'</p>';
 }
 my @keys=$p{view} eq 'series' ? sort keys %rows : sort {
     my $av=$p{view} eq 'denied' ? $rows{$a}{requests} : value($rows{$a});
@@ -234,19 +237,19 @@ if (@chart) {
     for my $key (@chart) {
         $label_chars=length($key) if length($key)>$label_chars;
     }
-    print '<div class="chart" role="group" aria-label="'.h($metrics{$p{metric}}).' by '.h($titles{$p{view}}).'" style="--label-width:'.$label_chars.'ch">';
+    print '<div class="chart" role="group" aria-label="'.h($metrics{$p{metric}}).' · '.h($titles{$p{view}}).'" style="--label-width:'.$label_chars.'ch">';
     for my $key (@chart) {
         my $v=value($rows{$key});
         my $width=defined($v)&&$max>0 ? 100*$v/$max : 0;
         my $display=!defined($v)?'—':$p{metric}=~/rate|throughput/ ? fmtbytes($v).'/s':$p{metric}=~/bytes|hit|miss/ ? fmtbytes($v):sprintf('%.0f',$v);
         print '<span class="chart-label">'.h($key).'</span><span class="chart-track" aria-hidden="true"><span class="chart-bar" style="width:'.sprintf('%.2f',$width).'%"></span></span><span class="chart-value">'.h($display).'</span>';
     }
-    print '</div><p>Chart: '.h($metrics{$p{metric}}).'.'.($p{view} ne 'series'?' First 20 rows; the table includes all rows.':'').'</p>';
-} else { print '<p>No data for this selection.</p>'; }
-my @full_heads=$p{view} eq 'denied' ? ('Destination','Denied','Users','Codes','First access','Last access') : ('Interval / item','Requests','Bytes','HIT bytes','MISS bytes','HIT requests','MISS requests','Duration','Throughput','HIT throughput','MISS throughput','First access','Last access','Largest object');
-my @heads=$p{view} eq 'denied' ? ('Destination','Denied','Users','Codes','First','Last') : ('Item','Requests','Bytes','HIT','MISS','HIT req.','MISS req.','Duration','Rate','HIT rate','MISS rate','First','Last','Largest');
-push @full_heads,'Denied' if $p{view} eq 'series';
-push @heads,'Denied' if $p{view} eq 'series';
+    print '</div><p>'.Msg('MSG_AN_CHART').': '.h($metrics{$p{metric}}).'.'.($p{view} ne 'series'?' '.Msg('MSG_AN_FIRST20'):'').'</p>';
+} else { print '<p>'.Msg('MSG_AN_NODATA').'</p>'; }
+my @full_heads=$p{view} eq 'denied' ? (Msg('MSG_AN_DEST'),Msg('MSG_AN_DENIED'),Msg('MSG_USERS'),Msg('MSG_AN_CODES'),Msg('MSG_AN_FIRSTA'),Msg('MSG_AN_LASTA')) : (Msg('MSG_AN_ITEMF'),Msg('MSG_REQUESTS'),'Bytes',Msg('MSG_AN_HITB'),Msg('MSG_AN_MISSB'),Msg('MSG_AN_HITQ'),Msg('MSG_AN_MISSQ'),Msg('MSG_DURATION'),Msg('MSG_THROUGHPUT'),Msg('MSG_AN_HITT'),Msg('MSG_AN_MISST'),Msg('MSG_AN_FIRSTA'),Msg('MSG_AN_LASTA'),Msg('MSG_LARGEST_OBJECT'));
+my @heads=$p{view} eq 'denied' ? (Msg('MSG_AN_DEST'),Msg('MSG_AN_DENIED'),Msg('MSG_USERS'),Msg('MSG_AN_CODES'),Msg('MSG_AN_FIRST'),Msg('MSG_AN_LAST')) : (Msg('MSG_AN_ITEM'),Msg('MSG_REQUESTS'),'Bytes','HIT','MISS',Msg('MSG_AN_HITQS'),Msg('MSG_AN_MISSQS'),Msg('MSG_DURATION'),Msg('MSG_AN_RATE'),Msg('MSG_AN_HITR'),Msg('MSG_AN_MISSR'),Msg('MSG_AN_FIRST'),Msg('MSG_AN_LAST'),Msg('MSG_AN_LARGEST'));
+push @full_heads,Msg('MSG_AN_DENIED') if $p{view} eq 'series';
+push @heads,Msg('MSG_AN_DENIED') if $p{view} eq 'series';
 my @align=$p{view} eq 'denied' ? ('text','number','text','text','text','text') : ('text',('number') x 10,'text','text','text');
 push @align,'number' if $p{view} eq 'series';
 print '<div class="scroll"><table><thead><tr>'.join('',map {'<th scope="col" class="'.$align[$_].'" title="'.h($full_heads[$_]).'">'.$heads[$_].'</th>'} 0..$#heads).'</tr></thead><tbody>';
@@ -262,21 +265,21 @@ for my $i ($start..$end) {
     if ($p{view} eq 'denied') {
         @cells=($r->{requests},join('<br>',map {h($_)} sort keys %{$denied_users{$key}}),join('<br>',map {h($_.'='.$r->{codes}{$_})} sort keys %{$r->{codes}}),h(stamp($r->{first})),h(stamp($r->{last})));
     } else {
-        @cells=($r->{requests}//0,fmtbytes($r->{bytes}//0),fmtbytes($r->{hit}//0),fmtbytes($r->{miss}//0),$r->{hit_requests}//0,$r->{miss_requests}//0,duration($r->{ms}),fmtrate($r,'bytes','ms'),fmtrate($r,'hit','hit_ms'),fmtrate($r,'miss','miss_ms'),h(stamp($r->{first})),h(stamp($r->{last})),defined($r->{max}) ? '<strong>Size:</strong> <span class="object-size">'.fmtbytes($r->{max}).'</span><br><strong>URL:</strong> '.h($r->{url}) : '—');
+        @cells=($r->{requests}//0,fmtbytes($r->{bytes}//0),fmtbytes($r->{hit}//0),fmtbytes($r->{miss}//0),$r->{hit_requests}//0,$r->{miss_requests}//0,duration($r->{ms}),fmtrate($r,'bytes','ms'),fmtrate($r,'hit','hit_ms'),fmtrate($r,'miss','miss_ms'),h(stamp($r->{first})),h(stamp($r->{last})),defined($r->{max}) ? '<strong>'.Msg('MSG_SIZE').':</strong> <span class="object-size">'.fmtbytes($r->{max}).'</span><br><strong>URL:</strong> '.h($r->{url}) : '—');
         push @cells,$r->{denied}//0 if $p{view} eq 'series';
     }
     print '<tr><th scope="row" class="text">'.$label.'</th>'.join('',map {'<td class="'.$align[$_+1].'">'.$cells[$_].'</td>'} 0..$#cells).'</tr>';
 }
-print '</tbody></table></div><nav aria-label="Pages">';
-print '<a href="'.link_to(page=>$p{page}-1).'">Previous</a>' if $p{page}>1;
-print '<span>Page '.$p{page}.' · '.scalar(@keys).' rows</span>';
-print '<a href="'.link_to(page=>$p{page}+1).'">Next</a>' if $end<$#keys;
-print '</nav><section class="report-guide" aria-labelledby="report-guide-title"><h2 id="report-guide-title">Report guide</h2>';
-print '<p>Duration sums request durations. Throughput is bytes divided by accumulated request duration; it is not link capacity. Zero-duration rates are unavailable.</p>' unless $p{view} eq 'denied';
-print '<p>Recorded intervals only; absent intervals are not filled with zero.</p>' if $p{view} eq 'series';
-print '<p>Charts are generated for this request. No chart files or HTML reports are saved.</p></section></main>';
+print '</tbody></table></div><nav aria-label="'.Msg('MSG_AN_PAGES').'">';
+print '<a href="'.link_to(page=>$p{page}-1).'">'.Msg('MSG_AN_PREV').'</a>' if $p{page}>1;
+print '<span>'.sprintf(Msg('MSG_AN_PAGE'),$p{page},scalar(@keys)).'</span>';
+print '<a href="'.link_to(page=>$p{page}+1).'">'.Msg('MSG_AN_NEXT').'</a>' if $end<$#keys;
+print '</nav><section class="report-guide" aria-labelledby="report-guide-title"><h2 id="report-guide-title">'.Msg('MSG_GUIDE').'</h2>';
+print '<p>'.Msg('MSG_AN_GUIDE1').'</p>' unless $p{view} eq 'denied';
+print '<p>'.Msg('MSG_AN_GUIDE2').'</p>' if $p{view} eq 'series';
+print '<p>'.Msg('MSG_AN_GUIDE3').'</p></section></main>';
 
-print <<'SCROLL_SCRIPT';
+print <<'SCROLL_SCRIPT' =~ s/##(\w+)##/Msg($1)/ger;
 <script>
 document.querySelectorAll('.scroll').forEach((tableScroll) => {
     const table = tableScroll.querySelector('table');
@@ -288,7 +291,7 @@ document.querySelectorAll('.scroll').forEach((tableScroll) => {
     topScroll.step = '1';
     topScroll.value = '0';
     topScroll.hidden = true;
-    topScroll.setAttribute('aria-label', 'Table horizontal scroll');
+    topScroll.setAttribute('aria-label', '##MSG_AN_SCROLL##');
     tableScroll.before(topScroll);
     topScroll.addEventListener('input', () => {
         tableScroll.scrollLeft = Number(topScroll.value);

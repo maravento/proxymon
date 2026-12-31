@@ -113,8 +113,7 @@ $RequiredTPLVersion="1.7";
 
 
 sub InitTPL($) {
- InitLANG("eng");
- InitLANG($lang);
+ InitUserLANG();
  my $tmp=$/;
  my $tplname=shift;
  my $newtpl=shift;
@@ -232,6 +231,17 @@ sub PrintTPL() {
 }
 
 # -------------------------------------------- Localization support
+# Spanish when the main browser language is Spanish, English otherwise
+sub InitUserLANG() {
+ InitLANG("eng");
+ InitLANG("sp") if (($ENV{HTTP_ACCEPT_LANGUAGE} // "") =~ /^\s*es\b/i);
+}
+
+# Text of a language key, for the pages that print without a template
+sub Msg {
+ return $hTPLreplace{$_[0]} // $_[0];
+}
+
 sub InitLANG($) {
  my $langname=shift;
  my $lname;
@@ -317,7 +327,6 @@ sub ErrPrintConfig($) {
     print "<tr><td>\$tplpatph<d><td>$tplpath</td></tr>";
     print "<tr><td>\$templatename<d><td>$templatename</td></tr>";
     print "<tr><td>\$langpatph<d><td>$langpath</td></tr>";
-    print "<tr><td>\$langname<d><td>$lang</td></tr>";
     print "<tr><td>\$reportpath</td><td>$reportpath</td></tr>";
     print "<tr><td>Access to '$reportpath' folder</td><td><b><font color=";
     print ((-d "$reportpath")?"GREEN>yes":"RED>NO !!!!!!!!!!!!");

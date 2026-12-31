@@ -14,6 +14,7 @@ push (@INC,(fileparse($0))[1]);
 require "squidreports.cfg";
 require "paths.pl";
 require "common.pl";
+InitUserLANG();
 
 my %skipusers;
 my $skipfile = ProxymonEnv::required($main::proxymon_settings,'SKIPUSERS_CFG');
@@ -34,12 +35,12 @@ my $query = param('query') // '';
 $query =~ s/^\s+|\s+$//g;
 $query =~ s/[^a-zA-Z0-9._-]//g;
 
-print <<'HTML_HEADER';
+my $html_header = <<'HTML_HEADER';
 <!DOCTYPE html>
-<html lang="en">
+<html lang="##MSG_LANG_CODE##">
 <head>
 <meta charset="utf-8">
-<title>Global Site Search - Squidreports</title>
+<title>##MSG_GS_TITLE## - Squidreports</title>
 <link href="assets/global/plugins/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 <link href="assets/global/plugins/font-awesome/css/font-awesome.min.css" rel="stylesheet">
 <style>
@@ -52,25 +53,27 @@ print <<'HTML_HEADER';
 <body>
 <div class="container">
 <div class="search-container">
-    <h2><i class="fa fa-search"></i> Global Site Search</h2>
+    <h2><i class="fa fa-search"></i> ##MSG_GS_TITLE##</h2>
     <hr>
     <form method="get" class="form-inline">
         <div class="form-group" style="width: 100%;">
-            <input type="text" name="query" class="form-control" style="width: 70%; padding: 8px;" placeholder="Search site..." value="">
-            <button type="submit" class="btn btn-primary" style="margin-left: 10px;"><i class="fa fa-search"></i> Search</button>
-            <a href="index.cgi" class="btn btn-default" style="margin-left: 10px;"><i class="fa fa-home"></i> Back</a>
+            <input type="text" name="query" class="form-control" style="width: 70%; padding: 8px;" placeholder="##MSG_GS_PLACEHOLDER##" value="">
+            <button type="submit" class="btn btn-primary" style="margin-left: 10px;"><i class="fa fa-search"></i> ##MSG_TPL_SEARCH##</button>
+            <a href="index.cgi" class="btn btn-default" style="margin-left: 10px;"><i class="fa fa-home"></i> ##MSG_BACK##</a>
         </div>
     </form>
 </div>
 HTML_HEADER
+$html_header =~ s/##(\w+)##/Msg($1)/ge;
+print $html_header;
 
 if ($query eq '') {
-    print "<div class='alert alert-info text-center'><i class='fa fa-info-circle'></i> Please enter a search term</div>";
+    print "<div class='alert alert-info text-center'><i class='fa fa-info-circle'></i> " . Msg('MSG_GS_ENTER') . "</div>";
     print "</div></body></html>";
     exit;
 }
 
-print "<p class='lead'>Searching for: <strong>" . escapeHtml($query) . "</strong></p>";
+print "<p class='lead'>" . Msg('MSG_GS_SEARCHING') . " <strong>" . escapeHtml($query) . "</strong></p>";
 
 my @results;
 my $reportpath = ProxymonEnv::required($main::proxymon_settings,'REPORT_PATH');
@@ -116,8 +119,7 @@ foreach my $line (@all_grep_results) {
     next unless $size =~ /^\d+$/;
 
     my ($year, $month, $day) = ($date =~ /^(\d{4})(\d{2})(\d{2})$/);
-    my @months = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec');
-    my $monthname = $months[$month - 1];
+    my $monthname = Msg("MSG_MONTH$month");
     my $printdate = "$day $monthname $year";
 
     my $printsize = FineDec($size);
@@ -142,21 +144,21 @@ my $elapsed = tv_interval($start_time);
 my $elapsed_ms = sprintf("%.2f", $elapsed * 1000);
 
 if (!@results) {
-    print "<div class='alert alert-warning'><i class='fa fa-search'></i> No results found for: <strong>" . escapeHtml($query) . "</strong> in <strong>$elapsed_ms ms</strong></div>";
+    print "<div class='alert alert-warning'><i class='fa fa-search'></i> " . Msg('MSG_GS_NONE') . " <strong>" . escapeHtml($query) . "</strong> · <strong>$elapsed_ms ms</strong></div>";
 } else {
     my $count = scalar(@results);
     my $max_rows = 200;
-    my $cap_note = $count > $max_rows ? ". Showing the $max_rows most recent." : '';
-    print "<div class='alert alert-success'><i class='fa fa-check-circle'></i> Found <strong>$count</strong> result(s) in <strong>$elapsed_ms ms</strong>$cap_note</div>";
+    my $cap_note = $count > $max_rows ? ". " . sprintf(Msg('MSG_GS_CAP'), $max_rows) : '';
+    print "<div class='alert alert-success'><i class='fa fa-check-circle'></i> " . Msg('MSG_GS_FOUND') . " <strong>$count</strong> · <strong>$elapsed_ms ms</strong>$cap_note</div>";
 
     print "<table class='table table-striped table-bordered table-hover'>";
     print "<thead><tr class='info'>";
-    print "<th style='width: 30%;'>Site</th>";
-    print "<th style='width: 20%;'>User</th>";
-    print "<th style='width: 15%;'>Size</th>";
-    print "<th style='width: 10%;'>Requests</th>";
-    print "<th style='width: 15%;'>Date</th>";
-    print "<th style='width: 10%;'>View</th>";
+    print "<th style='width: 30%;'>" . Msg('MSG_SITE') . "</th>";
+    print "<th style='width: 20%;'>" . Msg('MSG_USER') . "</th>";
+    print "<th style='width: 15%;'>" . Msg('MSG_SIZE') . "</th>";
+    print "<th style='width: 10%;'>" . Msg('MSG_REQUESTS') . "</th>";
+    print "<th style='width: 15%;'>" . Msg('MSG_DATE') . "</th>";
+    print "<th style='width: 10%;'>" . Msg('MSG_TPL_VIEW') . "</th>";
     print "</tr></thead><tbody>";
 
     my $rownum = 0;

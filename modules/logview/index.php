@@ -19,6 +19,33 @@ iframe{border:0;width:100%;flex:1;min-height:0;background:white}html.dark body i
 <iframe id="accessFrame" role="region" title="Log" src="access.php"></iframe>
 <iframe id="connectionsFrame" role="region" title="Live" hidden></iframe>
 <script>
+// Spanish when the main browser language is Spanish, English otherwise.
+// Keys are the English texts; a text without an entry is shown as written.
+var ES=/^es\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?{
+  "Log": "Registro",
+  "Live": "En vivo",
+  "Logview views": "Vistas de Logview"
+}:null;
+function tx(text,values){
+  var out=(ES&&ES[text])||String(text);
+  return values?out.replace(/\{(\w+)\}/g,function(mark,key){return key in values?values[key]:mark}):out;
+}
+if(ES){
+  document.documentElement.lang='es';
+  var uiNodes=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+  while(uiNodes.nextNode()){
+    var uiText=uiNodes.currentNode.data.trim();
+    if(ES[uiText])uiNodes.currentNode.data=uiNodes.currentNode.data.replace(uiText,ES[uiText]);
+  }
+  ['title','placeholder','aria-label','label'].forEach(function(name){
+    document.querySelectorAll('['+name+']').forEach(function(node){
+      if(ES[node.getAttribute(name)])node.setAttribute(name,ES[node.getAttribute(name)]);
+    });
+  });
+}
+</script>
+
+<script>
 var currentView = 'access';
 function notifyView(name) {
   var frame = document.getElementById(name + 'Frame');
@@ -36,11 +63,11 @@ function mountViews(view) {
   var controls = doc.createElement('div');
   controls.className = 'view-switch';
   controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Logview views');
+  controls.setAttribute('aria-label', tx('Logview views'));
   ['access', 'connections'].forEach(function(name) {
     var button = doc.createElement('button');
     button.type = 'button';
-    button.textContent = name === 'access' ? 'Log' : 'Live';
+    button.textContent = tx(name === 'access' ? 'Log' : 'Live');
     button.dataset.view = name;
     button.setAttribute('aria-pressed', String(name === currentView));
     button.addEventListener('click', function() { selectView(name); });

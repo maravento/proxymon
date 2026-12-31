@@ -13,6 +13,8 @@ require 'squidreports.cfg';
 require "paths.pl";
 require 'ReportAnalytics.pm';
 require 'WeeklyReport.pm';
+require 'common.pl';
+InitUserLANG();
 
 my $q = CGI->new;
 my $year = $q->param('year') // '';
@@ -26,9 +28,9 @@ my @weekdates;
 my $user = $q->param('user') // '';
 my $view = $q->param('view') // '';
 print "Content-Type: text/html; charset=UTF-8\nCache-Control: no-store\n\n";
-fail('Invalid week scope') unless $scope eq 'full' || $scope eq 'bandata';
+fail(Msg('MSG_E_SCOPE')) unless $scope eq 'full' || $scope eq 'bandata';
 sub fail { print '<p>'.escapeHTML($_[0]).'</p>'; exit; }
-fail('Invalid user') if $user ne '' && ($user !~ /^[A-Za-z0-9_\@][A-Za-z0-9._\@-]*$/ || $user =~ /\.\./);
+fail(Msg('MSG_E_USER')) if $user ne '' && ($user !~ /^[A-Za-z0-9_\@][A-Za-z0-9._\@-]*$/ || $user =~ /\.\./);
 my %dates;
 my $valid=eval {
     @weekdates=WeeklyReport::dates($year,$week,$scope) if $week ne '';
@@ -37,7 +39,7 @@ my $valid=eval {
     }
     1;
 };
-fail('Invalid calendar date or ISO week') unless $valid;
+fail(Msg('MSG_E_DATE')) unless $valid;
 if ($week ne '') {
     my %allowed=map {$_=>1} @weekdates;
     delete $dates{$_} for grep {!$allowed{$_}} keys %dates;
@@ -65,24 +67,24 @@ sub duration {
 }
 sub readrows {
     my ($file) = @_;
-    open my $fh, '<', $file or fail('Cannot read report: '.basename($file));
+    open my $fh, '<', $file or fail(Msg('MSG_E_READ').': '.basename($file));
     my @rows = <$fh>;
-    close $fh or fail('Cannot finish reading report');
+    close $fh or fail(Msg('MSG_E_READ'));
     return @rows;
 }
-print '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailed Report</title><style>';
+print '<!doctype html><html lang="'.Msg('MSG_LANG_CODE').'"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.Msg('MSG_DT_TITLE').'</title><style>';
 print 'body{font:14px system-ui,sans-serif;background:#eef3f8;color:#263746;margin:0;padding:24px}main{max-width:1500px;margin:auto}h1{color:#3598dc;font-weight:400}nav{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}a{color:#2675b5}nav a,nav button{display:inline-block;box-sizing:border-box;padding:8px;border:1px solid #8f8f9d;border-radius:2px;background:#e9e9ed;color:#263746;font:inherit;line-height:normal;text-decoration:none;cursor:pointer}nav a:hover,nav button:hover{background:#dbe4ee}nav a[aria-current="page"],nav a[aria-current="page"]:hover{background:#2675b5;border-color:#2675b5;color:white}nav a:focus-visible,nav button:focus-visible{outline:2px solid #176298;outline-offset:2px}table{border-collapse:collapse;background:white;width:100%}th,td{padding:9px;border:1px solid #dbe4ee;text-align:right}th{background:#3598dc;color:white}td:first-child,th:first-child{text-align:left}tbody tr:nth-child(even){background:#f7faff}.metrics{font-size:13px}.metrics th,.metrics td{padding:6px 4px}.metrics th:nth-child(4),.metrics th:nth-child(7),.metrics th:nth-child(8),.metrics th:nth-child(11){white-space:nowrap}.metrics th:nth-child(n+2):nth-child(-n+12),.metrics td:nth-child(n+2):nth-child(-n+12){width:1%}.metrics td:nth-child(n+2):nth-child(-n+12){white-space:nowrap}.metrics td:first-child,.metrics td:nth-child(13){overflow-wrap:anywhere}.metrics.users th:first-child,.metrics.users td:first-child{width:1%;white-space:nowrap;overflow-wrap:normal}.metrics td:nth-child(13){text-align:left}.object-size{white-space:nowrap}.scroll{overflow:auto}.notice{background:#fff3cd;padding:12px 0}.notice summary{cursor:pointer}.report-guide{margin-top:32px;border-top:1px solid #dbe4ee}button{padding:8px;cursor:pointer}@media print{nav,button{display:none}body{padding:0}}';
-print '</style></head><body><main><h1>Detailed Report</h1><p>'.escapeHTML($period).($user ne '' ? ' · '.escapeHTML($user) : '').'</p><nav><a href="index.cgi?year='.$year.'&amp;month='.$month.'">Back to Reports</a><a'.($view ne 'denied'?' aria-current="page"':'').' href="'.report_link('','').'">Users</a><a'.($view eq 'denied'?' aria-current="page"':'').' href="'.report_link($user,'denied').'">Denied Accesses</a><a href="analytics.cgi?year='.$year.'&amp;month='.$month.($day ne ''?'&amp;day='.$day:'').($week ne ''?'&amp;week='.$week:'').'">Analyze</a><button onclick="window.print()">Print</button></nav>';
+print '</style></head><body><main><h1>'.Msg('MSG_DT_TITLE').'</h1><p>'.escapeHTML($period).($user ne '' ? ' · '.escapeHTML($user) : '').'</p><nav><a href="index.cgi?year='.$year.'&amp;month='.$month.'">'.Msg('MSG_BACK_REPORTS').'</a><a'.($view ne 'denied'?' aria-current="page"':'').' href="'.report_link('','').'">'.Msg('MSG_USERS').'</a><a'.($view eq 'denied'?' aria-current="page"':'').' href="'.report_link($user,'denied').'">'.Msg('MSG_TPL_DENIED').'</a><a href="analytics.cgi?year='.$year.'&amp;month='.$month.($day ne ''?'&amp;day='.$day:'').($week ne ''?'&amp;week='.$week:'').'">'.Msg('MSG_TPL_ANALYZE').'</a><button onclick="window.print()">'.Msg('MSG_PRINT').'</button></nav>';
 if ($week ne '') {
     print WeeklyReport::form($year,$week,$scope,$view,$user);
     print '<p>'.escapeHTML("$weekdates[0]–$weekdates[-1]").'</p>';
     my @missing=grep {!-f "$reportpath/$_/.total"} @weekdates;
-    print '<details class="notice"><summary>Incomplete reports: '.scalar(@missing).' '.(@missing == 1 ? 'day' : 'days').' missing.</summary><p>Unavailable dates: '.escapeHTML(join(', ',map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>Totals cover available reports only.</p></details>' if @missing;
-    print '<p>Bandata evaluates Monday–Friday of the previous week. Consumption is shown without inferring historical blocking status.</p>' if $scope eq 'bandata';
+    print '<details class="notice"><summary>'.WeeklyReport::missing_days('MSG_INCOMPLETE_REPORTS',scalar(@missing)).'</summary><p>'.Msg('MSG_UNAVAILABLE_DATES').' '.escapeHTML(join(', ',map { substr($_,0,4)."-".substr($_,4,2)."-".substr($_,6,2) } @missing)).'.</p><p>'.Msg('MSG_TOTALS_AVAILABLE').'</p></details>' if @missing;
+    print '<p>'.Msg('MSG_DT_BANDATA').'</p>' if $scope eq 'bandata';
     print WeeklyReport::daily_totals($reportpath,\@weekdates,$user) unless $view eq 'denied';
 }
 if ($view eq 'denied') {
-    print '<div class="scroll"><table><thead><tr><th>Date</th><th>User</th><th>Time</th><th>Code</th><th>URL</th></tr></thead><tbody>';
+    print '<div class="scroll"><table><thead><tr>'.join('',map {'<th>'.Msg($_).'</th>'} qw(MSG_DATE MSG_USER MSG_TIME MSG_CODE MSG_URL)).'</tr></thead><tbody>';
     my $count = 0;
     for my $dir (@days) {
         my $deniedfile=ReportAnalytics::statistics_file($reportpath,basename($dir),".denied");
@@ -95,7 +97,7 @@ if ($view eq 'denied') {
             $count++;
         }
     }
-    print '</tbody></table></div><p>Requests: '.$count.'</p></main></body></html>';
+    print '</tbody></table></div><p>'.Msg('MSG_REQUESTS').': '.$count.'</p></main></body></html>';
     exit;
 }
 my %rows;
@@ -140,9 +142,9 @@ for my $r (values %rows) {
     $allbytes += $r->{bytes}; $allhits += $r->{hits}; $allms += $r->{ms};
     $allhit += $r->{hit}; $allmiss += $r->{miss}; $complete &&= $r->{complete};
 }
-print '<details class="notice"><summary>Incomplete statistics</summary><p>Some dates lack detailed metrics. Unavailable values are shown as —. Regenerate those dates from available Squid logs to recover them.</p></details>' unless $complete;
-my @heads = ($user eq '' ? 'User' : 'Site','Requests','Bytes','Bytes %','HIT','MISS','HIT %','MISS %','Duration','Avg. ms','Time %','Throughput');
-push @heads,'Largest object' if $user eq '';
+print '<details class="notice"><summary>'.Msg('MSG_DT_INCOMPLETE').'</summary><p>'.Msg('MSG_DT_INCOMPLETE_TEXT').'</p></details>' unless $complete;
+my @heads = ($user eq '' ? Msg('MSG_USER') : Msg('MSG_SITE'),Msg('MSG_REQUESTS'),'Bytes','Bytes %','HIT','MISS','HIT %','MISS %',Msg('MSG_DURATION'),Msg('MSG_DT_AVG'),Msg('MSG_DT_TIMEPCT'),Msg('MSG_THROUGHPUT'));
+push @heads,Msg('MSG_LARGEST_OBJECT') if $user eq '';
 print '<div class="scroll"><table class="metrics'.($user eq ''?' users':' sites').'"><thead><tr>'.join('',map {'<th>'.$_.'</th>'} @heads).'</tr></thead><tbody>';
 for my $key (sort {$rows{$b}{bytes}<=>$rows{$a}{bytes} || $a cmp $b} keys %rows) {
     my $r=$rows{$key};
@@ -150,11 +152,11 @@ for my $key (sort {$rows{$b}{bytes}<=>$rows{$a}{bytes} || $a cmp $b} keys %rows)
     push @cells, $r->{complete} ? (bytes($r->{hit}),bytes($r->{miss}),percent($r->{hit},$r->{hit}+$r->{miss}),percent($r->{miss},$r->{hit}+$r->{miss}),duration($r->{ms}),$r->{hits}>0 ? number($r->{ms}/$r->{hits}) : '0.00') : ('—') x 6;
     push @cells, $complete ? percent($r->{ms},$allms) : '—';
     push @cells, $r->{complete} && $r->{ms}>0 ? bytes($r->{bytes}*1000/$r->{ms}).'/s' : '—';
-    push @cells, $r->{complete} && $r->{max}>0 ? '<strong>Size:</strong> <span class="object-size">'.bytes($r->{max}).'</span><br><strong>URL:</strong> '.escapeHTML($r->{url}) : '—' if $user eq '';
+    push @cells, $r->{complete} && $r->{max}>0 ? '<strong>'.Msg('MSG_SIZE').':</strong> <span class="object-size">'.bytes($r->{max}).'</span><br><strong>URL:</strong> '.escapeHTML($r->{url}) : '—' if $user eq '';
     print '<tr>'.join('',map {'<td>'.$_.'</td>'} @cells).'</tr>';
 }
-print '</tbody><tfoot><tr><td>Total</td><td>'.$allhits.'</td><td>'.bytes($allbytes).'</td><td>'.percent($allbytes,$allbytes).'</td>';
+print '</tbody><tfoot><tr><td>'.Msg('MSG_TOTAL').'</td><td>'.$allhits.'</td><td>'.bytes($allbytes).'</td><td>'.percent($allbytes,$allbytes).'</td>';
 my @totals = $complete ? (bytes($allhit),bytes($allmiss),percent($allhit,$allhit+$allmiss),percent($allmiss,$allhit+$allmiss),duration($allms),$allhits>0 ? number($allms/$allhits) : '0.00',percent($allms,$allms),$allms>0 ? bytes($allbytes*1000/$allms).'/s' : '—') : ('—') x 8;
 print join('',map {'<td>'.$_.'</td>'} @totals);
 print '<td>—</td>' if $user eq '';
-print '</tr></tfoot></table></div><p>Users/sites: '.scalar(keys %rows).'</p><section class="report-guide" aria-labelledby="report-guide-title"><h2 id="report-guide-title">Report guide</h2><p>Duration is the sum of request durations. Average request duration is in milliseconds; throughput is bytes divided by accumulated request duration.</p></section></main></body></html>';
+print '</tr></tfoot></table></div><p>'.Msg('MSG_DT_COUNT').': '.scalar(keys %rows).'</p><section class="report-guide" aria-labelledby="report-guide-title"><h2 id="report-guide-title">'.Msg('MSG_GUIDE').'</h2><p>'.Msg('MSG_DT_GUIDE').'</p></section></main></body></html>';

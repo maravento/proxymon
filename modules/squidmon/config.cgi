@@ -29,7 +29,7 @@ if (defined $in{'action'} && $in{'action'} eq 'save') {
     my $host   = $ENV{'HTTP_HOST'} || '';
     if ($host eq '' || $origin !~ m{^https?://\Q$host\E(/|$)}) {
         print "Content-Type: text/html; charset=utf-8\n\n";
-        print "Forbidden: origin mismatch.\n";
+        print "$text{'cfg_forbidden'}\n";
         exit;
     }
 
@@ -43,7 +43,7 @@ if (defined $in{'action'} && $in{'action'} eq 'save') {
     my @validation_errors = ();
 
     if ($squid_log_value !~ m{^/[a-zA-Z0-9_./-]+$}) {
-        push @validation_errors, 'Invalid SQUID_LOG_FILE in proxymon.env';
+        push @validation_errors, $text{'cfg_bad_log'};
     }
 
     foreach my $acl_entry (split(/\n/, $acl_list_value)) {
@@ -55,13 +55,13 @@ if (defined $in{'action'} && $in{'action'} eq 'save') {
             $path =~ s/^\s+|\s+$//g;
             if ($path !~ m{^/[A-Za-z0-9._/-]+$} ||
                 $path =~ m{(?:^|/)\.\.(?:/|$)}) {
-                push @validation_errors, "ACL list '$path' must be an absolute path";
+                push @validation_errors, "$text{'cfg_bad_acl'}: $path";
             }
         }
     }
 
     if (@validation_errors) {
-        $message = 'Configuration not saved: ' . join('; ', @validation_errors);
+        $message = "$text{'cfg_not_saved'}: " . join('; ', @validation_errors);
         $message_type = 'error';
     } else {
     %config = (
@@ -91,11 +91,11 @@ if (defined $in{'action'} && $in{'action'} eq 'save') {
         1;
     };
     if ($saved) {
-        $message = 'Configuration saved successfully!';
+        $message = $text{'cfg_saved'};
         $message_type = 'success';
     } else {
         unlink $stage if defined $stage;
-        $message = 'Error saving configuration: disk write failed.';
+        $message = $text{'cfg_write_failed'};
         $message_type = 'error';
     }
     }
@@ -107,13 +107,11 @@ print "Cache-Control: no-cache\n";
 print "\n";
 
 # Start HTML
+print "<!DOCTYPE html>\n<html lang='$text{'lang_code'}'>\n";
 print <<'HTML_START';
-<!DOCTYPE html>
-<html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Squid - Configuration</title>
     <style>
         body {
             background: #f5f7fa;
@@ -149,9 +147,10 @@ HTML_START
 
 # The reset button restores the same factory values the CGI falls back to,
 # so they are written here from %config_defaults instead of being repeated.
+print "    <title>Squidmon - $text{'config_link'}</title>\n";
 print "    <script>\n";
 print "    function resetToDefaults() {\n";
-print "        if (confirm('Are you sure you want to reset all values to defaults? This cannot be undone.')) {\n";
+print "        if (confirm('" . js_quote($text{'cfg_reset_confirm'}) . "')) {\n";
 foreach my $field (qw(squid_log max_lines time_range acl_list refresh_interval)) {
     print "            document.getElementById('$field').value = '" .
           js_quote($config_defaults{$field}) . "';\n";
@@ -162,14 +161,14 @@ print "        }\n";
 print "    }\n";
 print "    </script>\n";
 
-print <<'HTML_HEAD_END';
+print <<HTML_HEAD_END;
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>⚙️ Squidmon - Configuration</h1>
+            <h1>⚙️ Squidmon - $text{config_link}</h1>
             <div class="nav">
-                <a href="squidmon.cgi">← Back to Dashboard</a>
+                <a href="squidmon.cgi">← $text{cfg_back}</a>
             </div>
         </div>
 HTML_HEAD_END
@@ -187,43 +186,43 @@ print "<form method='POST'>\n";
 print "<input type='hidden' name='action' value='save'>\n";
 
 print "<div class='form-group'>\n";
-print "<label for='squid_log'>Squid Log File Path</label>\n";
+print "<label for='squid_log'>$text{'cfg_log'}</label>\n";
 print "<input type='text' id='squid_log' name='squid_log' readonly value='" . escape_html($config{'squid_log'}) . "'>\n";
 print "<small>proxymon.env: " . escape_html($config_defaults{'squid_log'}) . "</small>\n";
 print "</div>\n";
 
 print "<div class='form-group'>\n";
-print "<label for='max_lines'>Maximum Lines to Parse</label>\n";
+print "<label for='max_lines'>$text{'cfg_max'}</label>\n";
 print "<input type='number' id='max_lines' name='max_lines' value='" . escape_html($config{'max_lines'}) . "' min='1000' max='200000' step='1000'>\n";
-print "<small>Higher values = more data but slower parsing</small>\n";
+print "<small>$text{'cfg_max_help'}</small>\n";
 print "</div>\n";
 
 print "<div class='form-group'>\n";
-print "<label for='time_range'>Time Range (Hours)</label>\n";
+print "<label for='time_range'>$text{'cfg_range'}</label>\n";
 print "<input type='number' id='time_range' name='time_range' value='" . escape_html($config{'time_range'}) . "' min='1' step='1'>\n";
-print "<small>Only show requests from last X hours</small>\n";
+print "<small>$text{'cfg_range_help'}</small>\n";
 print "</div>\n";
 
 print "<div class='form-group'>\n";
-print "<label for='acl_list'>ACL Files to Monitor</label>\n";
-print "<textarea id='acl_list' name='acl_list' placeholder='/path/to/acl.txt=Label Name&#10;regex:pattern=Label Name'>" . escape_html($config{'acl_list'}) . "</textarea>\n";
-print "<small>Format: One per line. File-based: /path/to/acl.txt=Label | Regex: regex:pattern=Label</small>\n";
+print "<label for='acl_list'>$text{'cfg_acl'}</label>\n";
+print "<textarea id='acl_list' name='acl_list' placeholder='$text{'cfg_acl_example'}'>" . escape_html($config{'acl_list'}) . "</textarea>\n";
+print "<small>$text{'cfg_acl_help'}</small>\n";
 print "</div>\n";
 
 print "<div class='form-group checkbox-group'>\n";
 print "<input type='checkbox' id='auto_refresh' name='auto_refresh'" . ($config{'auto_refresh'} ? ' checked' : '') . ">\n";
-print "<label for='auto_refresh' style='margin: 0;'>Enable Auto-Refresh</label>\n";
+print "<label for='auto_refresh' style='margin: 0;'>$text{'cfg_auto'}</label>\n";
 print "</div>\n";
 
 print "<div class='form-group'>\n";
-print "<label for='refresh_interval'>Refresh Interval (Seconds)</label>\n";
+print "<label for='refresh_interval'>$text{'cfg_interval'}</label>\n";
 print "<input type='number' id='refresh_interval' name='refresh_interval' value='" . escape_html($config{'refresh_interval'}) . "' min='30' step='10'>\n";
-print "<small>Minimum recommended: 60 seconds</small>\n";
+print "<small>$text{'cfg_interval_help'}</small>\n";
 print "</div>\n";
 
 print "<div class='button-group'>\n";
-print "<button type='submit' class='button-save'>💾 Save Configuration</button>\n";
-print "<button type='button' class='button-reset' onclick='resetToDefaults()'>↻ Reset to Defaults</button>\n";
+print "<button type='submit' class='button-save'>💾 $text{'cfg_save'}</button>\n";
+print "<button type='button' class='button-reset' onclick='resetToDefaults()'>↻ $text{'cfg_reset'}</button>\n";
 print "</div>\n";
 
 print "</form>\n";

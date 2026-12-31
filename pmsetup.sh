@@ -2302,7 +2302,7 @@ confirm_install_replacements() {
         read -r -p "Continue with these changes? [Y/n]: " answer || answer=n
         case "${answer,,}" in
             ""|y|yes) ;;
-            *) info "install cancelled -skip"; exit 0 ;;
+            *) info "install cancelled -skip"; log "INFO: pmsetup done"; exit 0 ;;
         esac
     fi
     for existing_config in "${existing_configs[@]}"; do
@@ -2862,7 +2862,8 @@ do_update() {
     done
     acl_prepare "$ACL_BANDATA_PATH" 700 600 "$ALLOW_LIST" \
         "$BLOCK_LIST_DAY" "$BLOCK_LIST_WEEK" "$BLOCK_LIST_MONTH"
-    rm -f -- "$WEB_ROOT/squidreports/weekly.cgi" "$WEB_ROOT/squidreports/ip2name/ip2name.dhcp" \
+    rm -f -- "$WEB_ROOT"/squidreports/lang/{bg,cz,fr,hu,it,pt_br,ru,ru-koi8,ua}.lng \
+        "$WEB_ROOT/squidreports/weekly.cgi" "$WEB_ROOT/squidreports/ip2name/ip2name.dhcp" \
         || update_error "cannot remove obsolete web code"
     configure_apache_locations
     set_squid_logrotate

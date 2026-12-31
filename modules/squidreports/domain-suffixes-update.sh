@@ -247,10 +247,10 @@ curl_status=$?
 if [ "$curl_status" -ne 0 ] || [ "$http_code" != 200 ]; then
     case "$http_code" in
         000|"") log "TIMEOUT: $psl_url" ;;
-        404|410) log "BROKEN: $psl_url" ;;
-        5??) log "BUSY: $psl_url" ;;
+        404|410) log "BROKEN: $http_code $psl_url" ;;
+        5??) log "BUSY: $http_code $psl_url" ;;
         200) log "PARTIAL: $psl_url" ;;
-        *) log "HTTP_ERROR: $psl_url (HTTP $http_code)" ;;
+        *) log "HTTP_ERROR: $http_code $psl_url" ;;
     esac
     log "ERROR: public_suffix_list.dat not available -abort"
     exit 1

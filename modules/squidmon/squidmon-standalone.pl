@@ -155,16 +155,11 @@ sub load_language {
 
     %text = ();
 
-    # Determine language from environment or default to 'en'
-    my $lang = $ENV{'LANG'} || 'en';
-    $lang =~ s/[._].*$//;  # Drop territory and encoding, e.g. es_CO.UTF-8 -> es
-    $lang = 'en' unless ($lang =~ /^[a-z]{2}$/);
-
-    # English is loaded first and always: it is the only complete catalogue.
-    # The requested language is then laid over it, so a missing file or a
-    # partial translation leaves readable English text instead of blanks.
+    # Spanish when the main browser language is Spanish, English otherwise.
+    # English is always loaded first, so a missing translation leaves
+    # readable English text instead of blanks.
     my @catalogues = ('en');
-    push @catalogues, $lang unless ($lang eq 'en');
+    push @catalogues, 'es' if (($ENV{'HTTP_ACCEPT_LANGUAGE'} // '') =~ /^\s*es\b/i);
 
     for my $catalogue (@catalogues) {
         my $lang_file = "./lang/$catalogue";
@@ -200,9 +195,8 @@ sub ui_print_header {
     print "Pragma: no-cache\n";
     print "\n";
 
+    print "<!DOCTYPE html>\n<html lang='$text{'lang_code'}'>\n";
     print <<'EOF';
-<!DOCTYPE html>
-<html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -232,7 +226,7 @@ sub ui_print_footer {
     my ($home_url, $home_title) = @_;
 
     $home_url ||= '/';
-    $home_title ||= 'Home';
+    $home_title ||= $text{'index'};
 
     print <<'EOF';
     </div>

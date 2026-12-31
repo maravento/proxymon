@@ -30,9 +30,11 @@ my $probe = eval { File::Temp->new(DIR => $reportpath) } or die "can't create fi
 close $probe or die "Cannot close test file\n";
 undef $probe;
 
-print "Lang      : $langpath/$lang\n";
-open F,"<$langpath/$lang.lng"          or die "can't open language file $langpath/$lang.lng, check \$lang variable\n";
-close F;
+print "Lang      : $langpath\n";
+for my $langname ("eng", "sp") {
+  open F,"<$langpath/$langname.lng" or die "can't open language file $langpath/$langname.lng\n";
+  close F;
+}
 
 print "Template  : $tplpath/$templatename\n";
 open F,"<$tplpath/$templatename/index.html" or die "can't open template $tplpath/$templatename folder, check \$templatename variable\n";

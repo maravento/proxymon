@@ -1022,6 +1022,21 @@ async function processQuery(userText) {
       return;
     }
 
+    // Day named in the question; without one, the answers cover today
+    const mentionsToday = /\bhoy\b|today/i.test(userText);
+    const dateMatch = userText.match(/\b(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})\b/);
+    const date = dateMatch ? dateMatch[1]
+      : !mentionsToday && /\b(?:ayer|yesterday)\b/i.test(userText) ? 'yesterday' : 'today';
+
+    if (dateMatch && !isCalendarDate(dateMatch[1])
+        && ['blocked', 'security_incidents', 'blocked_tlds', 'network'].includes(intent.type)) {
+      pendingConfirmation = { type: 'query_date', query: userText, date: dateMatch[1] };
+      removeTyping();
+      appendMessage('ai', `<p>${t.dateAsk} (YYYY-MM-DD)</p>`);
+      btn.disabled = false;
+      return;
+    }
+
     // ── Intents that are rendered directly without LLM ──
 
     if (intent.type === 'list_users') {
@@ -1033,7 +1048,7 @@ async function processQuery(userText) {
     }
 
     if (intent.type === 'blocked') {
-      const data = await fetchWorker('get_blocked_domains');
+      const data = await fetchWorker('get_blocked_domains', { date });
       const topMatch = userText.match(/top\s*(\d+)/i);
       if (topMatch) {
         const n = parseInt(topMatch[1]);
@@ -1047,7 +1062,7 @@ async function processQuery(userText) {
     }
 
     if (intent.type === 'security_incidents') {
-      const data = await fetchWorker('get_blocked_patterns');
+      const data = await fetchWorker('get_blocked_patterns', { date });
       removeTyping();
       appendMessage('ai', renderSecurityIncidents(data));
       btn.disabled = false;
@@ -1055,7 +1070,7 @@ async function processQuery(userText) {
     }
 
     if (intent.type === 'blocked_tlds') {
-      const data = await fetchWorker('get_blocked_tlds');
+      const data = await fetchWorker('get_blocked_tlds', { date });
       removeTyping();
       appendMessage('ai', renderBlockTable(data, t.titleBlockedTlds, 'tlds'));
       btn.disabled = false;
@@ -1109,11 +1124,7 @@ async function processQuery(userText) {
     }
 
     if (intent.type === 'network') {
-      const mentionsToday = /\bhoy\b|today/i.test(userText);
-      const dateMatch = userText.match(/\b(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})\b/);
-
-      if (mentionsToday || dateMatch) {
-        const date = dateMatch ? dateMatch[1] : 'today';
+      if (mentionsToday || dateMatch || date === 'yesterday') {
         const netData = await fetchWorker('get_network_summary', { date });
         if (netData.error) throw new Error(netData.error);
         contextData = JSON.stringify(netData);
@@ -1337,6 +1348,16 @@ async function handleConfirmationReply(text) {
     }
     btn.disabled = false;
     return;
+  }
+
+  if (pendingConfirmation.type === 'query_date') {
+    // A reply that is only a day completes the pending question
+    if (/^(?:hoy|today|ayer|yesterday)$/.test(lower) || isCalendarDate(lower)) {
+      text = pendingConfirmation.query.replace(pendingConfirmation.date, lower);
+    } else if (/^[\d\/-]+$/.test(lower)) {
+      appendMessage('ai', `<p>${t.dateAsk} (YYYY-MM-DD)</p>`);
+      return;
+    }
   }
 
   pendingConfirmation = null;
@@ -2054,7 +2075,7 @@ function renderSecurityIncidents(data) {
   if (data.error) return `<p class="warn-line">⚠️ ${data.error}</p>`;
   const missingWarning = renderMissingListsWarning(data);
   const incidents = data.incidents || [];
-  if (!incidents.length) return missingWarning || `<p class="ok-line">${t.securityNone}</p>`;
+  if (!incidents.length) return missingWarning || `<p class="ok-line">${t.securityNone(data.date)}</p>`;
 
   const rows = incidents.map(inc => {
     const sev = getSeverity(inc.pattern, inc.hits);
@@ -2079,7 +2100,7 @@ function renderSecurityIncidents(data) {
   const highCount = rows.filter(r => r.sev === 'HIGH').length;
   const medCount  = rows.filter(r => r.sev === 'MEDIUM').length;
 
-  const summary = `<p style="margin-bottom:8px">${t.securitySummary(rows.length, critCount, highCount, medCount)}</p>`;
+  const summary = `<p style="margin-bottom:8px">${t.securitySummary(data.date, rows.length, critCount, highCount, medCount)}</p>`;
 
   const nameLabel     = t.labelName;
   const patternLabel  = t.labelPattern;
@@ -2105,7 +2126,7 @@ function renderBlockTable(data, title, mode) {
   if (data.error) return `<p class="warn-line">⚠️ ${data.error}</p>`;
   const missingWarning = renderMissingListsWarning(data);
   const incidents = data.incidents || [];
-  if (!incidents.length) return missingWarning || `<p class="ok-line">✅ ${title}: ${t.noRecordsToday}</p>`;
+  if (!incidents.length) return missingWarning || `<p class="ok-line">✅ ${title} — ${data.date}: ${t.noRecords}</p>`;
 
   const count = data.incident_count ?? data.count ?? incidents.length;
   const nameLabel = t.labelName;
@@ -2140,7 +2161,7 @@ function renderBlockTable(data, title, mode) {
     });
   }
   const colLabel = mode === 'tlds' ? 'TLD' : t.labelDomain;
-  return `${missingWarning}<p>${title} <span style="color:var(--text-muted);font-size:12px">${t.recordCount(count)}</span></p>
+  return `${missingWarning}<p>${title} — ${data.date} <span style="color:var(--text-muted);font-size:12px">${t.recordCount(count)}</span></p>
     <table>
       <thead><tr><th>IP</th><th class="name-cell">${nameLabel}</th><th class="hits-cell">${hitsLabel}</th><th>${colLabel}</th></tr></thead>
       <tbody>${rows}</tbody>

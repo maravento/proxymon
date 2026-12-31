@@ -10,6 +10,11 @@ private $fp;
 	private $errno;
 
 	private $use_sessions=false;
+
+	// Spanish when the main browser language is Spanish, English otherwise
+	private function text($english,$spanish){
+		return preg_match('/^\s*es\b/i',$_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '') ? $spanish : $english;
+	}
     function __construct(){
 		if (!function_exists("preg_match")){
 			$this->errno=5;
@@ -27,7 +32,7 @@ private $fp;
 	
     function formatXHTML($body,$refresh){
 	    $text='<!DOCTYPE html>'."\n".
-	    '<html>'."\n".
+	    '<html lang="'.$this->text('en','es').'">'."\n".
 	    '<head>'."\n".
 	    '<meta charset="UTF-8">'."\n".
 	    '<link href="sqstat.css" rel="stylesheet" type="text/css">'."\n".
@@ -77,7 +82,7 @@ private $fp;
     }
 	
 	function showError(){
-		$text='<h1>SqStat error</h1>'.
+		$text='<h1>'.$this->text('SqStat error','Error de SqStat').'</h1>'.
 		'<h2 style="color:red">Error ('.$this->errno.'): '.$this->errstr.'</h2>';
 		echo $this->formatXHTML($text,0);
 	}
@@ -150,12 +155,12 @@ private $fp;
 
 		if (empty($raw) || !isset($raw[0])) {
 			$this->errno=1;
-			$this->errstr="Cannot get data. Empty response from server.";
+			$this->errstr=$this->text('Cannot get data. Empty response from server.','No se obtuvieron datos. El servidor respondió vacío.');
 			return false;
 		}
 		if (!preg_match('#^HTTP/1\.[01]\s+200#', $raw[0])) {
 			$this->errno=1;
-			$this->errstr="Cannot get data. Server answered: $raw[0]";
+			$this->errstr=$this->text('Cannot get data. Server answered: ','No se obtuvieron datos. El servidor respondió: ').$raw[0];
 			return false;
 		}
 		// parsing output;
@@ -248,14 +253,14 @@ private $fp;
 		$text='';
 		$servers=$GLOBALS["squidhost"].':'.$GLOBALS["squidport"];
 		$text.='<div class="header"><form method="post" action="'.htmlspecialchars($_SERVER["PHP_SELF"], ENT_QUOTES, 'UTF-8').'">'.
-		'<div class="live-controls"><div class="live-info"><span class="live-title">Squid RealTime stat for the '.$servers.' proxy server ('.htmlspecialchars($data["server_version"], ENT_QUOTES, 'UTF-8').').</span>'.
-		'<div class="live-refresh">Auto refresh: <input name="refresh" type="text" size="4" value="'.$refresh.'"/> sec. <input type="submit" value="Update"/> <input name="stop" type="submit" value="Stop"/></div>'.
+		'<div class="live-controls"><div class="live-info"><span class="live-title">'.$this->text('Squid RealTime stat for the proxy server ','Actividad de Squid en tiempo real, servidor ').$servers.' ('.htmlspecialchars($data["server_version"], ENT_QUOTES, 'UTF-8').').</span>'.
+		'<div class="live-refresh">'.$this->text('Auto refresh','Actualizar cada').': <input name="refresh" type="text" size="4" value="'.$refresh.'"/> '.$this->text('sec.','s').' <input type="submit" value="'.$this->text('Update','Aplicar').'"/> <input name="stop" type="submit" value="'.$this->text('Stop','Detener').'"/></div>'.
 		'</div></div></form></div>'.
 		'<table class="result" align="center" width="100%" border="0">'.
 		'<tr>'.
 		'<th>IP</th><th>URI</th>'.
-		($this->use_sessions?'<th>Curr. Speed</th><th>Avg. Speed</th>':'').
-		'<th>Size</th><th>Time</th>'.
+		($this->use_sessions?'<th>'.$this->text('Curr. Speed','Vel. actual').'</th><th>'.$this->text('Avg. Speed','Vel. promedio').'</th>':'').
+		'<th>'.$this->text('Size','Tamaño').'</th><th>'.$this->text('Time','Tiempo').'</th>'.
 		'</tr>';
 		$ausers=$acon=0;
 		unset($session_data);
@@ -335,15 +340,15 @@ $user_curr, $user_avg);
 		if(isset($new_data)) $_SESSION['sqdata'] = $new_data;
 		$stat_row='';
 		if($this->use_sessions){
-			$stat_row.=sprintf("<tr class=\"total\"><td><b>Total:</b></td><td align=\"right\" colspan=\"5\"><b>%d</b> users and <b>%d</b> connections @ <b>%01.2f/%01.2f</b> KB/s (CURR/AVG)</td></tr>",
+			$stat_row.=sprintf("<tr class=\"total\"><td><b>Total:</b></td><td align=\"right\" colspan=\"5\"><b>%d</b> ".$this->text('users and','usuarios y')." <b>%d</b> ".$this->text('connections','conexiones')." @ <b>%01.2f/%01.2f</b> KB/s ".$this->text('(CURR/AVG)','(ACTUAL/PROMEDIO)')."</td></tr>",
 			$ausers, $acon, $total_curr, $total_avg);
 		}
 		else {
-			$stat_row.=sprintf("<tr class=\"total\"><td><b>Total:</b></td><td align=\"right\" colspan=\"5\"><b>%d</b> users and <b>%d</b> connections</td></tr>",
+			$stat_row.=sprintf("<tr class=\"total\"><td><b>Total:</b></td><td align=\"right\" colspan=\"5\"><b>%d</b> ".$this->text('users and','usuarios y')." <b>%d</b> ".$this->text('connections','conexiones')."</td></tr>",
 			$ausers, $acon);
 		}
 		if($ausers==0){
-			$text.='<tr><td colspan=6><b>No active connections</b></td></tr>';
+			$text.='<tr><td colspan=6><b>'.$this->text('No active connections','No hay conexiones activas').'</b></td></tr>';
 		}
 		else {
 			$text.=$stat_row.$table.$stat_row;

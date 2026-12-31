@@ -8,6 +8,9 @@ use Time::Local qw(timelocal);
 use File::Basename qw(basename);
 use CGI qw(escapeHTML);
 
+# Interface texts, loaded by common.pl from the language files
+sub Msg { return main::Msg($_[0]); }
+
 sub default_week {
     my ($root,$year,$month)=@_;
     opendir my $dh,$root or return strftime('%G-%V',localtime);
@@ -30,11 +33,15 @@ sub dates {
 }
 sub form {
     my ($year,$week,$scope,$view,$user)=@_;
-    my $out='<form method="get"><label>Year <input type="number" name="year" min="1970" max="9998" value="'.$year.'" required></label> <label>ISO week <input type="number" name="week" min="1" max="53" value="'.int($week).'" required></label> <label>Period <select name="scope">';
-    $out.='<option value="full"'.($scope eq 'full'?' selected':'').'>Full week (Mon–Sun)</option><option value="bandata"'.($scope eq 'bandata'?' selected':'').'>Bandata (Mon–Fri)</option></select></label>';
+    my $out='<form method="get"><label>'.Msg('MSG_WK_YEAR').' <input type="number" name="year" min="1970" max="9998" value="'.$year.'" required></label> <label>'.Msg('MSG_WK_WEEK').' <input type="number" name="week" min="1" max="53" value="'.int($week).'" required></label> <label>'.Msg('MSG_WK_PERIOD').' <select name="scope">';
+    $out.='<option value="full"'.($scope eq 'full'?' selected':'').'>'.Msg('MSG_WK_FULL').'</option><option value="bandata"'.($scope eq 'bandata'?' selected':'').'>'.Msg('MSG_WK_BANDATA').'</option></select></label>';
     $out.='<input type="hidden" name="view" value="'.escapeHTML($view).'">';
     $out.='<input type="hidden" name="user" value="'.escapeHTML($user).'">' if defined($user) && length($user);
-    return $out.' <button type="submit">Apply</button></form>';
+    return $out.' <button type="submit">'.Msg('MSG_APPLY').'</button></form>';
+}
+sub missing_days {
+    my ($key,$count)=@_;
+    return sprintf(Msg($key),$count,Msg($count==1 ? 'MSG_DAY_WORD' : 'MSG_DAYS_WORD'));
 }
 sub metro_context {
     my ($q,$root)=@_;
@@ -51,13 +58,13 @@ sub metro_context {
     if (defined $q->param('usersite')) {
         $controls =~ s{</form>}{'<input type="hidden" name="usersite" value="'.escapeHTML(scalar $q->param('usersite')).'"></form>'}e;
     }
-    $controls.='<details class="alert alert-warning"><summary>Incomplete reports: '.scalar(@missing).' '.(@missing==1?'day':'days').' missing.</summary><p>Unavailable dates: '.escapeHTML(join(', ',@missing)).'. Totals cover available reports only.</p></details>' if @missing;
+    $controls.='<details class="alert alert-warning"><summary>'.missing_days('MSG_INCOMPLETE_REPORTS',scalar(@missing)).'</summary><p>'.Msg('MSG_UNAVAILABLE_DATES').' '.escapeHTML(join(', ',@missing)).'. '.Msg('MSG_TOTALS_AVAILABLE').'</p></details>' if @missing;
     return {dirs=>\@dirs,title=>escapeHTML("$year-W$week · $expected[0]–$expected[-1]"),controls=>$controls,query=>'&week='.$week.'&scope='.$scope};
 }
 
 sub daily_totals {
     my ($root,$dates,$user)=@_;
-    my $out='<h2>Daily breakdown</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Requests</th><th>Bytes</th></tr></thead><tbody>';
+    my $out='<h2>'.Msg('MSG_WK_DAILY').'</h2><div class="scroll"><table><thead><tr><th>'.Msg('MSG_DATE').'</th><th>'.Msg('MSG_REQUESTS').'</th><th>'.Msg('MSG_BYTES').'</th></tr></thead><tbody>';
     for my $date (@$dates) {
         my ($bytes,$hits)=(0,0);
         if (open my $fh,'<',"$root/$date/.total") {
@@ -65,7 +72,7 @@ sub daily_totals {
             while (<$fh>) { my ($who,$size,$requests)=split; next unless defined $requests; next if defined($user) && length($user) && $who ne $user; $bytes+=$size; $hits+=$requests; }
             close $fh;
             $out.='<tr><td>'.escapeHTML($date).'</td><td>'.$hits.'</td><td>'.$bytes.' B</td></tr>';
-        } else { $out.='<tr><td>'.escapeHTML($date).'</td><td colspan="2">Report unavailable</td></tr>'; }
+        } else { $out.='<tr><td>'.escapeHTML($date).'</td><td colspan="2">'.Msg('MSG_WK_UNAVAILABLE').'</td></tr>'; }
     }
     return $out.'</tbody></table></div>';
 }
