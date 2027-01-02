@@ -572,6 +572,8 @@ FILE: squidai/dataset.md
 | retryBusy        | Servidor ocupado ({status}), reintentando en {delay}s... ({attempt}/{max}) | Server busy ({status}), retrying in {delay}s... ({attempt}/{max}) |
 | retryError       | Error temporal, reintentando en {delay}s... ({attempt}/{max}) | Temporary error, retrying in {delay}s... ({attempt}/{max}) |
 | noAnswer         | Sin respuesta. | No answer. |
+| responseError    | Error en la respuesta. | Response error. |
+| labelAi          | IA | AI |
 | langInstruction  | Responde SIEMPRE en español, aunque la consulta esté en otro idioma. Usa español para el texto, los títulos y las tablas. | Respond ALWAYS in English, even if the query is in another language. Use English for text, headings, and tables. |
 | queryFullReport | Informe completo para | Full report for |
 | noRecords | sin registros. | no records. |

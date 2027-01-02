@@ -49,7 +49,7 @@ script_lock="/var/lock/$(basename "$0" .sh).lock"
 }
 exec 200>"$script_lock"
 if ! flock -n 200; then
-    log "ERROR: script $(basename "$0") is already running -abort"
+    log "ERROR: $(basename "$0") already running -abort"
     exit 1
 fi
 
@@ -149,16 +149,16 @@ trap 'exit 143' TERM
 # PERMS
 env_specs=("$proxymon_env root:www-data 640")
 for env_spec in "${env_specs[@]}"; do
-    read -r env_path env_owner_want env_perms_want <<< "$env_spec"
+    read -r env_path env_owner env_perms <<< "$env_spec"
     if [ ! -f "$env_path" ]; then
         log "ERROR: $(basename "$env_path") not found -abort"
         exit 1
     fi
-    env_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
-    env_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
-    if [[ "$env_owner" != "$env_owner_want" ]] || [[ "$env_perms" != "$env_perms_want" ]]; then
-        if chown "$env_owner_want" "$env_path" 2>/dev/null \
-            && chmod "$env_perms_want" "$env_path" 2>/dev/null; then
+    real_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
+    real_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
+    if [[ "$real_owner" != "$env_owner" ]] || [[ "$real_perms" != "$env_perms" ]]; then
+        if chown "$env_owner" "$env_path" 2>/dev/null \
+            && chmod "$env_perms" "$env_path" 2>/dev/null; then
             log "INFO: $(basename "$env_path") perms fixed -fixed"
         else
             log "ERROR: cannot fix $(basename "$env_path") perms -abort"
@@ -166,7 +166,7 @@ for env_spec in "${env_specs[@]}"; do
         fi
     fi
 done
-unset env_specs env_spec env_path env_owner_want env_perms_want env_owner env_perms
+unset env_specs env_spec env_path env_owner env_perms real_owner real_perms
 
 # LOAD_CONF
 if [ ! -f "$env_reader" ]; then

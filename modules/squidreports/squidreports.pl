@@ -122,7 +122,11 @@ if ($ARGV[0] =~ m/^(\d\d\d\d)(\d\d)(\d\d)$/) {
 	  exit 1;
    }
    $filterdate=$ARGV[0];
-   $filterdatestart=timelocal( 0, 0, 0,$3,$2-1,$1);
+   $filterdatestart=eval { timelocal( 0, 0, 0,$3,$2-1,$1) };
+   if (!defined $filterdatestart) {
+	  LogMsg("ERROR: $ARGV[0] is not a valid YYYYMMDD date -abort");
+	  exit 1;
+   }
    $filterdatestop =timelocal(59,59,23,$3,$2-1,$1);
    print ">>> filter date:	$filterdate\n" if ($debug);
 }
@@ -709,6 +713,6 @@ sub UnLockLSQ() {
 
 sub LOCKREMOVER() {
    LogMsg("ERROR: interrupted by SIGINT -abort");
-   exit;
+   exit 1;
 }
 

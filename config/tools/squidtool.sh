@@ -463,7 +463,7 @@ report_search() {
 
     # cache.log carries no client IP, so the IP filter does not apply to it
     if ! cache_hits=$(
-        zcat -f "$cache_log_file"* \
+        zcat -f "$cache_logfile"* \
             | awk -v cutoff="$cutoff_text" '$1 !~ /^[0-9][0-9][0-9][0-9]\/[0-9][0-9]\/[0-9][0-9]$/ || ($1 " " $2) >= cutoff' \
             | grep -a -i -F -- "$search_term" \
             | epoch_to_local
@@ -539,17 +539,17 @@ report_search() {
 # Owner and mode of every .env this script reads
 env_specs=("$proxymon_env root:www-data 640")
 for env_spec in "${env_specs[@]}"; do
-    read -r env_path env_owner_want env_perms_want <<< "$env_spec"
+    read -r env_path env_owner env_perms <<< "$env_spec"
     if [ ! -f "$env_path" ]; then
         log "ERROR: $(basename "$env_path") not found -abort"
         exit 1
     fi
-    env_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
-    env_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
-    if [[ "$env_owner" != "$env_owner_want" ]] \
-       || [[ "$env_perms" != "$env_perms_want" ]]; then
-        if chown "$env_owner_want" "$env_path" 2>/dev/null \
-           && chmod "$env_perms_want" "$env_path" 2>/dev/null; then
+    real_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
+    real_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
+    if [[ "$real_owner" != "$env_owner" ]] \
+       || [[ "$real_perms" != "$env_perms" ]]; then
+        if chown "$env_owner" "$env_path" 2>/dev/null \
+           && chmod "$env_perms" "$env_path" 2>/dev/null; then
             log "INFO: $(basename "$env_path") perms fixed -fixed"
         else
             log "ERROR: cannot fix $(basename "$env_path") perms -abort"
@@ -557,8 +557,8 @@ for env_spec in "${env_specs[@]}"; do
         fi
     fi
 done
-unset env_specs env_spec env_path env_owner_want env_perms_want
-unset env_owner env_perms
+unset env_specs env_spec env_path env_owner env_perms
+unset real_owner real_perms
 
 # LOAD_CONF
 # Read known key=value pairs from a config file, without sourcing it
@@ -598,7 +598,7 @@ if (( ${#key_errors[@]} > 0 )); then
 fi
 unset key_errors key_error env_key checked_port
 
-cache_log_file="$SQUID_LOG_DIR/cache.log"
+cache_logfile="$SQUID_LOG_DIR/cache.log"
 
 # ------------------------------------------------------------------------------
 # REPORT PATHS

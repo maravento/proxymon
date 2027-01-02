@@ -161,12 +161,12 @@ ips_over_quota() {
 # LAN REPORTS
 # Filter report filenames using the configured IPv4 network
 report_in_lan() {
-    local report_ip="${1##*/}" report_ip_int
+    local report_ip="${1##*/}" report_ipint
     local octet_1 octet_2 octet_3 octet_4
     [[ "$report_ip" =~ $UH_IPV4 ]] || return 1
     IFS=. read -r octet_1 octet_2 octet_3 octet_4 <<< "$report_ip"
-    report_ip_int=$(( (octet_1 << 24) + (octet_2 << 16) + (octet_3 << 8) + octet_4 ))
-    (( (report_ip_int & report_mask) == report_network_int ))
+    report_ipint=$(( (octet_1 << 24) + (octet_2 << 16) + (octet_3 << 8) + octet_4 ))
+    (( (report_ipint & report_mask) == report_networkint ))
 }
 
 list_lan_reports() {
@@ -314,8 +314,8 @@ update_squidreports_realname() {
     # /etc/hosts entries (loopback and the server's own IP) generate proxy
     # traffic and would otherwise be reported as Squidreports users.
     process_hosts() {
-        local host_ip host_name rest_of_line
-        while read -r host_ip host_name rest_of_line; do
+        local host_ip host_name line_rest
+        while read -r host_ip host_name line_rest; do
             case "$host_ip" in ""|\#*) continue ;; esac
             [[ "$host_ip" =~ $UH_IPV4 ]] || continue
             [ -n "$host_name" ] && printf '%s %s\n' "$host_ip" "$host_name"
@@ -426,17 +426,17 @@ update_squidreports_groups() {
 proxymon_env="/etc/proxymon/proxymon.env"
 env_specs=("$proxymon_env root:www-data 640")
 for env_spec in "${env_specs[@]}"; do
-    read -r env_path env_owner_want env_perms_want <<< "$env_spec"
+    read -r env_path env_owner env_perms <<< "$env_spec"
     if [ ! -f "$env_path" ]; then
         log "ERROR: $(basename "$env_path") not found -abort"
         exit 1
     fi
-    env_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
-    env_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
-    if [[ "$env_owner" != "$env_owner_want" ]] \
-       || [[ "$env_perms" != "$env_perms_want" ]]; then
-        if chown "$env_owner_want" "$env_path" 2>/dev/null \
-           && chmod "$env_perms_want" "$env_path" 2>/dev/null; then
+    real_owner=$(stat -c '%U:%G' "$env_path" 2>/dev/null)
+    real_perms=$(stat -c '%a' "$env_path" 2>/dev/null)
+    if [[ "$real_owner" != "$env_owner" ]] \
+       || [[ "$real_perms" != "$env_perms" ]]; then
+        if chown "$env_owner" "$env_path" 2>/dev/null \
+           && chmod "$env_perms" "$env_path" 2>/dev/null; then
             log "INFO: $(basename "$env_path") perms fixed -fixed"
         else
             log "ERROR: cannot fix $(basename "$env_path") perms -abort"
@@ -444,8 +444,8 @@ for env_spec in "${env_specs[@]}"; do
         fi
     fi
 done
-unset env_specs env_spec env_path env_owner_want env_perms_want
-unset env_owner env_perms
+unset env_specs env_spec env_path env_owner env_perms
+unset real_owner real_perms
 
 # LOAD_CONF
 # Read known key=value pairs from a config file, without sourcing it
@@ -491,7 +491,7 @@ for env_key in MAX_BANDWIDTH_DAY MAX_BANDWIDTH_WEEK MAX_BANDWIDTH_MONTH; do
         || [[ -z "$quota_bytes" ]]; then
         key_errors+=("$env_key invalid size (e.g. 1G)")
     elif ! uh_fits "$quota_bytes"; then
-        key_errors+=("$env_key exceeds the Bash integer range")
+        key_errors+=("$env_key too large")
     fi
 done
 # Resolvers that blocked clients may query; at most two, no default
@@ -521,14 +521,14 @@ fi
 # Match report filenames against both the configured pattern and IPv4 network
 report_network="${RANGE%/*}"
 report_prefix="${RANGE#*/}"
-IFS=. read -r report_octet_1 report_octet_2 report_octet_3 report_octet_4 <<< "$report_network"
+IFS=. read -r report_octet1 report_octet2 report_octet3 report_octet4 <<< "$report_network"
 report_mask=$(( (0xFFFFFFFF << (32 - report_prefix)) & 0xFFFFFFFF ))
-report_network_int=$(( ((report_octet_1 << 24) + (report_octet_2 << 16) + (report_octet_3 << 8) + report_octet_4) & report_mask ))
+report_networkint=$(( ((report_octet1 << 24) + (report_octet2 << 16) + (report_octet3 << 8) + report_octet4) & report_mask ))
 
 # Byte forms of the three limits, derived from keys KEY CHECK already validated
-max_bw_day=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_DAY/,/.}")
-max_bw_week=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_WEEK/,/.}")
-max_bw_month=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_MONTH/,/.}")
+quota_day=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_DAY/,/.}")
+quota_week=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_WEEK/,/.}")
+quota_month=$(LC_ALL=C numfmt --from=iec "${MAX_BANDWIDTH_MONTH/,/.}")
 
 # ------------------------------------------------------------------------------
 # MAIN
@@ -573,18 +573,18 @@ fi
 # ------------------------------------------------------------------------------
 
 # path to day report
-day_logs_dir=$REPORT_PATH/$(date +"%Y%m%d")
+report_todaydir=$REPORT_PATH/$(date +"%Y%m%d")
 # bandata day rule
 if [[ "$today_dow" -eq 6 || "$today_dow" -eq 7 ]]; then
     clear_list "$BLOCK_LIST_DAY"
 else
-    if [ ! -d "$day_logs_dir" ]; then
+    if [ ! -d "$report_todaydir" ]; then
         clear_list "$BLOCK_LIST_DAY"
     else
         tmp_day=$(mktemp)
         subshell_ok=0
         (
-            cd "$day_logs_dir" || { log "WARNING: cannot cd into $day_logs_dir -alert" >&2; exit 1; }
+            cd "$report_todaydir" || { log "WARNING: cannot cd into $report_todaydir -alert" >&2; exit 1; }
             shopt -s nullglob
             for report_file in $REPORT_IP_GLOB; do
                 report_in_lan "$report_file" || continue
@@ -595,7 +595,7 @@ else
                     exit 1
                 }
                 if [[ "$user_bytes" =~ $UH_UINT ]]; then
-                    if ! uh_fits "$user_bytes" || (( user_bytes > max_bw_day )); then
+                    if ! uh_fits "$user_bytes" || (( user_bytes > quota_day )); then
                         echo "$report_file"
                     fi
                 elif [ -n "$user_bytes" ]; then
@@ -671,7 +671,7 @@ else
         awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
         log "WARNING: cannot total weekly reports -alert"
         clear_list "$BLOCK_LIST_WEEK"
-    elif ! over_limit_ips=$(ips_over_quota "$max_bw_week" <<< "$user_totals"); then
+    elif ! quota_exceededips=$(ips_over_quota "$quota_week" <<< "$user_totals"); then
         log "WARNING: cannot add up weekly totals -alert"
         clear_list "$BLOCK_LIST_WEEK"
     else
@@ -683,7 +683,7 @@ else
             log "WARNING: cannot read allow list -alert"
             clear_list "$BLOCK_LIST_WEEK"
         else
-            printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
+            printf '%s' "${quota_exceededips:+$quota_exceededips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_WEEK}.tmp"
             pipe_status=("${PIPESTATUS[@]}")
             if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
                && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
@@ -714,13 +714,13 @@ fi
 
 # Build weekday directories for current month (excluding weekends)
 month_prefix=$(date +"%Y%m")
-days_in_month=$(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)
+month_daycount=$(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)
 month_dirs=()
-for day_num in $(seq -w 1 "$days_in_month"); do
+for day_num in $(seq -w 1 "$month_daycount"); do
     day_path="$REPORT_PATH/${month_prefix}${day_num}"
     [ -d "$day_path" ] || continue
-    day_of_week=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num} 12:00" +%u)
-    [ "$day_of_week" -ge 6 ] && continue
+    day_weekday=$(date -d "${month_prefix:0:4}-${month_prefix:4:2}-${day_num} 12:00" +%u)
+    [ "$day_weekday" -ge 6 ] && continue
     month_dirs+=("$day_path")
 done
 
@@ -736,7 +736,7 @@ else
         awk '/^total:/{sub(".*/", "", FILENAME); print FILENAME" "$NF}' {}); then
         log "WARNING: cannot total monthly reports -alert"
         clear_list "$BLOCK_LIST_MONTH"
-    elif ! over_limit_ips=$(ips_over_quota "$max_bw_month" <<< "$user_totals"); then
+    elif ! quota_exceededips=$(ips_over_quota "$quota_month" <<< "$user_totals"); then
         log "WARNING: cannot add up monthly totals -alert"
         clear_list "$BLOCK_LIST_MONTH"
     else
@@ -747,7 +747,7 @@ else
             log "WARNING: cannot read allow list -alert"
             clear_list "$BLOCK_LIST_MONTH"
         else
-            printf '%s' "${over_limit_ips:+$over_limit_ips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_MONTH}.tmp"
+            printf '%s' "${quota_exceededips:+$quota_exceededips$'\n'}" | grep -wvFf <(printf '%s\n' "$allow_ips") | $sort_ips | uniq > "${BLOCK_LIST_MONTH}.tmp"
             pipe_status=("${PIPESTATUS[@]}")
             if [ "${pipe_status[0]}" -eq 0 ] && [ "${pipe_status[1]}" -le 1 ] \
                && [ "${pipe_status[2]}" -eq 0 ] && [ "${pipe_status[3]}" -eq 0 ]; then
@@ -937,8 +937,8 @@ if [ "${load_failed:-0}" -ne 0 ] || [ "${rules_failed:-0}" -ne 0 ]; then
 fi
 
 if active_bans=$(ipset list bandata 2>/dev/null); then
-    active_ban_count=$(printf '%s\n' "$active_bans" | awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {count++} END {print count+0}')
-    log "INFO: Quota rules applied; blocked IPs: $active_ban_count"
+    ban_activecount=$(printf '%s\n' "$active_bans" | awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ {count++} END {print count+0}')
+    log "INFO: Quota rules applied; blocked IPs: $ban_activecount"
 else
     log "WARNING: cannot read bandata; block count unavailable -alert"
 fi

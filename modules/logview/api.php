@@ -156,7 +156,7 @@ if (isset($_GET['grep']) && $_GET['grep'] !== '') {
     }
     $output = implode("\n", $output_lines);
 
-    if ($output === null || $output === '') {
+    if ($output === '') {
         echo json_encode([
             'rows'       => [],
             'offset'     => $file_size,

@@ -60,17 +60,17 @@ check_requirements() {
             check_port tcp "$WARNING_PORT" "warning page"
             check_ipv4_interfaces
             check_internet
-            lan_change_requested=false
+            lan_changerequested=false
             check_conflicts "web server" nginx lighttpd caddy
-            choose_lan_interface "${PROXYMON_LAN:-${LAN:-}}"
-            lan_answer="$lan_iface_answer"
-            read_lan_ipv4 "$lan_answer" "${PROXYMON_SERVER_IP:-${SERVER_IP:-}}"
-            if [[ -t 0 && -z "${PROXYMON_LAN:-}${LAN:-}${PROXYMON_SERVER_IP:-}${SERVER_IP:-}" ]]; then
+            choose_lan_interface "${proxymon_lan:-${LAN:-}}"
+            lan_answer="$lan_ifaceanswer"
+            read_lan_ipv4 "$lan_answer" "${proxymon_serverip:-${SERVER_IP:-}}"
+            if [[ -t 0 && -z "${proxymon_lan:-}${LAN:-}${proxymon_serverip:-}${SERVER_IP:-}" ]]; then
                 select_setup_lan_settings "$lan_answer" || exit 1
             else
-                check_static_lan "$lan_answer" "${lan_cidr_answer%/*}"
+                check_static_lan "$lan_answer" "${lan_cidranswer%/*}"
             fi
-            server_ip_answer="${lan_cidr_answer%/*}"
+            serverip_answer="${lan_cidranswer%/*}"
             return 0
             ;;
         update)
@@ -554,15 +554,15 @@ update_error() {
 }
 
 update_reset() {
-    update_cron_file="$1"
+    update_cronfile="$1"
     update_files=()
     update_jobs=()
     update_services=()
-    update_stopped_services=()
+    update_stoppedservices=()
     update_copying=0
-    update_cron_paused=0
-    update_cron_existed=0
-    update_cron_already_paused=0
+    update_cronpaused=0
+    update_cronexisted=0
+    update_pausedbefore=0
 }
 
 update_file() {
@@ -681,25 +681,25 @@ update_backup() {
 }
 
 update_begin() {
-    export UPDATE_CRON_OWNER="$$"
+    export update_cronowner="$$"
     trap 'update_cleanup "$?"' EXIT
-    local disabled="${update_cron_file}.update-disabled"
-    [ ! -L "${update_cron_file}.lock" ] || update_error "invalid cron lock: $update_cron_file"
-    (umask 077; : >> "${update_cron_file}.lock") || update_error "cannot open cron lock: $update_cron_file"
-    exec 203>"${update_cron_file}.lock" || update_error "cannot open cron lock: $update_cron_file"
-    flock -n 203 || update_error "cron file is being changed: $(basename "$update_cron_file")"
+    local disabled="${update_cronfile}.update-disabled"
+    [ ! -L "${update_cronfile}.lock" ] || update_error "invalid cron lock: $update_cronfile"
+    (umask 077; : >> "${update_cronfile}.lock") || update_error "cannot open cron lock: $update_cronfile"
+    exec 203>"${update_cronfile}.lock" || update_error "cannot open cron lock: $update_cronfile"
+    flock -n 203 || update_error "cron file is being changed: $(basename "$update_cronfile")"
     if [ -e "$disabled" ] || [ -L "$disabled" ]; then
         [ -f "$disabled" ] && [ ! -L "$disabled" ] || update_error "invalid paused cron: $(basename "$disabled")"
-        [ ! -e "$update_cron_file" ] || update_error "both active and paused cron exist: $(basename "$update_cron_file")"
-        update_cron_already_paused=1
-        update_cron_paused=1
-    elif [ -e "$update_cron_file" ]; then
-        mv -T -- "$update_cron_file" "$disabled" || update_error "cannot pause cron: $update_cron_file"
-        update_cron_existed=1
-        update_cron_paused=1
+        [ ! -e "$update_cronfile" ] || update_error "both active and paused cron exist: $(basename "$update_cronfile")"
+        update_pausedbefore=1
+        update_cronpaused=1
+    elif [ -e "$update_cronfile" ]; then
+        mv -T -- "$update_cronfile" "$disabled" || update_error "cannot pause cron: $update_cronfile"
+        update_cronexisted=1
+        update_cronpaused=1
     else
-        (umask 077; set -C; : > "$disabled") || update_error "cannot pause cron: $update_cron_file"
-        update_cron_paused=1
+        (umask 077; set -C; : > "$disabled") || update_error "cannot pause cron: $update_cronfile"
+        update_cronpaused=1
     fi
     exec 203>&-
 }
@@ -744,7 +744,7 @@ update_stop_service() {
             update_error "[2/2] unexpected service state"
             ;;
     esac
-    update_stopped_services+=("$unit")
+    update_stoppedservices+=("$unit")
     systemctl stop "$unit" || update_error "cannot stop service: $unit"
     state=$(systemctl show -p ActiveState --value "$unit") || update_error "cannot inspect stopped: $unit"
     [[ "$state" = inactive || "$state" = failed ]] || {
@@ -758,7 +758,7 @@ update_wait_jobs() {
     for script in "${update_jobs[@]}"; do
         update_wait "$script"
     done
-    for unit in "${update_stopped_services[@]}"; do
+    for unit in "${update_stoppedservices[@]}"; do
         state=$(systemctl show -p ActiveState --value "$unit") || update_error "cannot inspect stopped: $unit"
         [[ "$state" = inactive || "$state" = failed ]] || update_error "service restarted in update: $unit"
     done
@@ -814,9 +814,9 @@ update_resume() {
 
 update_finish() {
     update_resume
-    rm -f -- "${update_cron_file}.update-disabled" || update_error "cannot finish cron update: $(basename "$update_cron_file")"
+    rm -f -- "${update_cronfile}.update-disabled" || update_error "cannot finish cron update: $(basename "$update_cronfile")"
     trap - EXIT
-    unset UPDATE_CRON_OWNER
+    unset update_cronowner
 }
 
 update_cleanup() {
@@ -826,16 +826,16 @@ update_cleanup() {
         for unit in "${update_services[@]}"; do
             systemctl start "$unit" || warn "cannot resume $unit -alert"
         done
-        if (( update_cron_paused && ! update_cron_already_paused )); then
-            if (( update_cron_existed )); then
-                mv -T -- "${update_cron_file}.update-disabled" "$update_cron_file" \
+        if (( update_cronpaused && ! update_pausedbefore )); then
+            if (( update_cronexisted )); then
+                mv -T -- "${update_cronfile}.update-disabled" "$update_cronfile" \
                     || warn "cannot restore paused cron -alert"
             else
-                rm -f -- "${update_cron_file}.update-disabled" || warn "cannot clear paused cron -alert"
+                rm -f -- "${update_cronfile}.update-disabled" || warn "cannot clear paused cron -alert"
             fi
         fi
     else
-        if rm -f -- "$update_cron_file"; then
+        if rm -f -- "$update_cronfile"; then
             warn "update failed; cron remains disabled -alert"
         else
             warn "cannot keep project cron paused -alert"
@@ -1038,12 +1038,12 @@ check_apache_config() {
     # PHP and mpm_prefork are already installed (see install_apache2());
     # if their Apache modules just aren't enabled yet, enable them instead
     # of aborting.
-    apache_needs_restart=0
+    apache_needsrestart=0
 
     if ! apache2ctl -M 2>/dev/null | grep -q "mpm_prefork"; then
         if a2enmod mpm_prefork >/dev/null 2>&1; then
             info "mpm_prefork module enabled"
-            apache_needs_restart=1
+            apache_needsrestart=1
         else
             config_errors+="cannot enable apache2 mpm_prefork module\n"
         fi
@@ -1052,13 +1052,13 @@ check_apache_config() {
     if ! apache2ctl -M 2>/dev/null | grep -qE "php[0-9.]*_module"; then
         if a2enmod "php${php_version}" >/dev/null 2>&1 || a2enmod php >/dev/null 2>&1; then
             info "php module enabled"
-            apache_needs_restart=1
+            apache_needsrestart=1
         else
             config_errors+="cannot enable apache2 php module\n"
         fi
     fi
 
-    if [[ "$apache_needs_restart" -eq 1 ]]; then
+    if [[ "$apache_needsrestart" -eq 1 ]]; then
         systemctl restart apache2 || abort "cannot restart apache2 -abort"
     fi
 
@@ -1108,7 +1108,7 @@ choose_lan_interface() {
     if [ -n "$preset_iface" ]; then
         for iface_name in "${lan_candidates[@]}"; do
             if [ "$preset_iface" = "$iface_name" ]; then
-                lan_iface_answer="$preset_iface"
+                lan_ifaceanswer="$preset_iface"
                 return 0
             fi
         done
@@ -1135,7 +1135,7 @@ choose_lan_interface() {
         echo ""
         if [[ "$iface_choice" =~ $UH_UINT ]] && [ "${#iface_choice}" -le 5 ] \
            && [ "$iface_choice" -ge 1 ] && [ "$iface_choice" -le "${#lan_candidates[@]}" ]; then
-            lan_iface_answer="${lan_candidates[$((iface_choice - 1))]}"
+            lan_ifaceanswer="${lan_candidates[$((iface_choice - 1))]}"
             return 0
         fi
         log "INFO: invalid LAN interface selection -retry"
@@ -1357,16 +1357,16 @@ setup_lan_default_route() {
 select_setup_lan_settings() {
     local iface="$1" condition mask address prefix answer
     local lan_gateway lan_metric
-    lan_original_cidr="$lan_cidr_answer"
-    condition=$(lan_ipv4_condition "$iface" "${lan_original_cidr%/*}")
-    mask=$(setup_lan_mask "${lan_original_cidr#*/}")
+    lan_originalcidr="$lan_cidranswer"
+    condition=$(lan_ipv4_condition "$iface" "${lan_originalcidr%/*}")
+    mask=$(setup_lan_mask "${lan_originalcidr#*/}")
     setup_lan_default_route "$iface" || abort "cannot identify the LAN default route -abort"
     case "$condition" in
         static)
             printf 'LAN %s: IPv4 %s, mask %s, gateway %s\n' \
-                "$iface" "${lan_original_cidr%/*}" "$mask" "${lan_gateway:-none}"
-            if (( ${lan_original_cidr#*/} < 31 )) &&
-                setup_lan_host "${lan_original_cidr%/*}" "$lan_original_cidr"; then
+                "$iface" "${lan_originalcidr%/*}" "$mask" "${lan_gateway:-none}"
+            if (( ${lan_originalcidr#*/} < 31 )) &&
+                setup_lan_host "${lan_originalcidr%/*}" "$lan_originalcidr"; then
                 while true; do
                     read -r -p 'Keep the LAN IPv4 settings? [Y/n]: ' answer \
                         || abort "cannot read LAN confirmation -abort"
@@ -1386,8 +1386,8 @@ select_setup_lan_settings() {
         read -r -p "Enter LAN netmask [$mask]: " answer || abort "cannot read LAN mask -abort"
         prefix=$(setup_lan_prefix "${answer:-$mask}") || prefix=
         if [[ -n "$prefix" ]] && setup_lan_host "$address" "$address/$prefix"; then
-            lan_cidr_answer="$address/$prefix"
-            lan_change_requested=true
+            lan_cidranswer="$address/$prefix"
+            lan_changerequested=true
             return 0
         fi
         info "invalid LAN IPv4 or netmask -retry"
@@ -1522,7 +1522,7 @@ setup_lan_stage_netplan() {
                 timeout -k 1s 8s netplan set --root-dir "$stage" "$lan_origin.gateway4=$lan_gateway" || return 1
             fi
         elif grep -Eq '(to: (-?default|0\.0\.0\.0/0)|^- to: ("default"|"0\.0\.0\.0/0"))$' <<< "$existing_routes"; then
-            [[ "$lan_gateway" == "$lan_previous_gateway" ]] || return 1
+            [[ "$lan_gateway" == "$lan_previousgateway" ]] || return 1
         else
             timeout -k 1s 8s netplan set --root-dir "$stage" \
                 "$lan_origin.routes=[{to: default, via: $lan_gateway, metric: $lan_metric}]" || return 1
@@ -1543,7 +1543,7 @@ setup_lan_is_active() {
 
 apply_setup_lan() (
     local iface="$1" old="$2" new="$3" temp file base current addresses address dns_raw
-    local lan_backend lan_origin lan_uuid lan_gateway lan_metric lan_previous_gateway
+    local lan_backend lan_origin lan_uuid lan_gateway lan_metric lan_previousgateway
     local committed=false changed=false mode old_condition
     local -a modified=() lan_dns=() options=()
     setup_lan_is_active "$iface" "$old" || abort "LAN settings changed during setup -abort"
@@ -1552,7 +1552,7 @@ apply_setup_lan() (
         || abort "cannot verify current LAN IPv4 -abort"
     setup_lan_origin "$iface" || abort "cannot identify a supported LAN configuration -abort"
     setup_lan_default_route "$iface" || abort "cannot identify the LAN default route -abort"
-    lan_previous_gateway="$lan_gateway"
+    lan_previousgateway="$lan_gateway"
     if [[ -n "$lan_gateway" ]]; then
         while [[ "$lan_gateway" == "${new%/*}" ]] || ! setup_lan_host "$lan_gateway" "$new"; do
             read -r -p 'Enter LAN gateway for the new subnet: ' lan_gateway \
@@ -1748,7 +1748,7 @@ setup_networkd_has_ipv4() {
 setup_stage_networkd() {
     local file="$1" old="$2" new="$3"
     awk -v old="$old" -v new="$new" -v gateway="$lan_gateway" \
-        -v previous="$lan_previous_gateway" -v metric="$lan_metric" -v dns="${lan_dns[*]}" '
+        -v previous="$lan_previousgateway" -v metric="$lan_metric" -v dns="${lan_dns[*]}" '
         function finish_network() {
             print "DHCP=" (dhcp ~ /^(yes|true|on|1|ipv6)$/ ? "ipv6" : "no")
             print "Address=" new
@@ -1808,7 +1808,7 @@ read_lan_ipv4() {
     if [ -n "$preset_ip" ]; then
         for candidate_cidr in "${lan_addresses[@]}"; do
             if [ "${candidate_cidr%/*}" = "$preset_ip" ]; then
-                lan_cidr_answer="$candidate_cidr"
+                lan_cidranswer="$candidate_cidr"
                 return 0
             fi
         done
@@ -1816,7 +1816,7 @@ read_lan_ipv4() {
         exit 1
     fi
     if (( ${#lan_addresses[@]} == 1 )); then
-        lan_cidr_answer="${lan_addresses[0]}"
+        lan_cidranswer="${lan_addresses[0]}"
         return 0
     fi
     echo ""
@@ -1835,7 +1835,7 @@ read_lan_ipv4() {
         echo ""
         if [[ "$ipv4_choice" =~ $UH_UINT ]] && [ "${#ipv4_choice}" -le 5 ] \
            && [ "$ipv4_choice" -ge 1 ] && [ "$ipv4_choice" -le "${#lan_addresses[@]}" ]; then
-            lan_cidr_answer="${lan_addresses[$((ipv4_choice - 1))]}"
+            lan_cidranswer="${lan_addresses[$((ipv4_choice - 1))]}"
             return 0
         fi
         log "INFO: invalid LAN IPv4 selection -retry"
@@ -1848,7 +1848,7 @@ create_proxymon_env() {
     local failure_message="cannot create proxymon.env"
     local env_file="/etc/proxymon/proxymon.env"
     local env_key bw_day bw_week bw_month hotspot_dir hotspot_enabled
-    local update_realname_flag lan_range report_glob
+    local realname_update lan_range report_glob
     failure_message="cannot create proxymon"
     mkdir -p /etc/proxymon
 
@@ -1882,19 +1882,19 @@ create_proxymon_env() {
     echo "----------------------------------------"
     printf "\n"
 
-    # Unattended mode -- a caller (e.g. another installer) sets PROXYMON_LAN
+    # Unattended mode -- a caller (e.g. another installer) sets proxymon_lan
     # with the interface it already knows. Nothing is asked: every remaining
     # value takes its default and is printed as it is taken.
     local unattended=false
-    [ -n "${PROXYMON_LAN:-}" ] && unattended=true
+    [ -n "${proxymon_lan:-}" ] && unattended=true
 
     # Network address and report glob: 192.168.1.10/24 gives 192.168.1.0/24
     # and 192.168.1.*; each whole octet of the prefix stays, the rest is *
     local lan_prefix lan_address lan_mask octet_index
     local -a lan_octets
-    [[ "$lan_cidr_answer" =~ $UH_CIDR ]] || abort "cannot calculate LAN network -abort"
-    lan_prefix="${lan_cidr_answer#*/}"
-    IFS=. read -r -a lan_octets <<< "${lan_cidr_answer%/*}"
+    [[ "$lan_cidranswer" =~ $UH_CIDR ]] || abort "cannot calculate LAN network -abort"
+    lan_prefix="${lan_cidranswer#*/}"
+    IFS=. read -r -a lan_octets <<< "${lan_cidranswer%/*}"
     lan_mask=$(( (0xFFFFFFFF << (32 - lan_prefix)) & 0xFFFFFFFF ))
     lan_address=$(( ((lan_octets[0] << 24) | (lan_octets[1] << 16)
         | (lan_octets[2] << 8) | lan_octets[3]) & lan_mask ))
@@ -1906,7 +1906,7 @@ create_proxymon_env() {
         (( octet_index < lan_prefix / 8 )) || lan_octets[octet_index]='*'
         report_glob+="${report_glob:+.}${lan_octets[octet_index]}"
     done
-    info "LAN interface: $lan_answer ($lan_cidr_answer)"
+    info "LAN interface: $lan_answer ($lan_cidranswer)"
 
     # Bandwidth limits: a number and an uppercase K, M, G or T (e.g. 500M, 1G, 1.5G)
     read_bandwidth() {
@@ -1947,9 +1947,9 @@ create_proxymon_env() {
     # DNS resolvers for blocked clients
     local bandata_dns=""
     if [ "$unattended" = true ]; then
-        bandata_dns="${PROXYMON_BANDATA_DNS:-}"
+        bandata_dns="${proxymon_bandatadns:-}"
         if ! [[ "$bandata_dns" =~ $UH_DNS ]] || [[ "$bandata_dns" == *,*,* ]]; then
-            abort "PROXYMON_BANDATA_DNS: expected 1-2 IPv4 -abort"
+            abort "proxymon_bandatadns: expected 1-2 IPv4 -abort"
         fi
         echo "DNS for blocked clients: $bandata_dns"
     else
@@ -1976,29 +1976,29 @@ create_proxymon_env() {
     echo "Unifi Hotspot in Bandata: $hotspot_enabled"
 
     # Auto-update Squidreports names and groups
-    update_realname_flag=true
-    echo "Update hostnames and groups in Squidreports: $update_realname_flag (default)"
+    realname_update=true
+    echo "Update hostnames and groups in Squidreports: $realname_update (default)"
 
-    local squid_mgr_port="3128"
-    local squid_intercept_port="3129"
-    local squid_conf_port
+    local squid_mgrport="3128"
+    local squid_interceptport="3129"
+    local squid_confport
     if [ -f /etc/squid/squid.conf ]; then
-        squid_conf_port=$(awk '$1=="http_port" && $0 !~ /intercept/ {n=split($2,p,":"); print p[n]; exit}' /etc/squid/squid.conf)
-        if [ -n "$squid_conf_port" ]; then
-            squid_mgr_port="$squid_conf_port"
+        squid_confport=$(awk '$1=="http_port" && $0 !~ /intercept/ {n=split($2,p,":"); print p[n]; exit}' /etc/squid/squid.conf)
+        if [ -n "$squid_confport" ]; then
+            squid_mgrport="$squid_confport"
         fi
-        squid_conf_port=$(awk '$1=="http_port" && $0 ~ /intercept/ {n=split($2,p,":"); print p[n]; exit}' /etc/squid/squid.conf)
-        if [ -n "$squid_conf_port" ]; then
-            squid_intercept_port="$squid_conf_port"
+        squid_confport=$(awk '$1=="http_port" && $0 ~ /intercept/ {n=split($2,p,":"); print p[n]; exit}' /etc/squid/squid.conf)
+        if [ -n "$squid_confport" ]; then
+            squid_interceptport="$squid_confport"
         fi
     fi
     # A caller that installs its own squid.conf later passes the final ports
-    [ -z "${PROXYMON_SQUID_MGR_PORT:-}" ] || squid_mgr_port="$PROXYMON_SQUID_MGR_PORT"
-    [ -z "${PROXYMON_SQUID_INTERCEPT_PORT:-}" ] || squid_intercept_port="$PROXYMON_SQUID_INTERCEPT_PORT"
-    local squid_port_value
-    for squid_port_value in "$squid_mgr_port" "$squid_intercept_port"; do
-        if ! [[ "$squid_port_value" =~ $UH_UINT ]] || [ "${#squid_port_value}" -gt 5 ] || [ "$squid_port_value" -lt 1 ] || [ "$squid_port_value" -gt 65535 ]; then
-            abort "invalid Squid port: $squid_port_value -abort"
+    [ -z "${proxymon_squidmgrport:-}" ] || squid_mgrport="$proxymon_squidmgrport"
+    [ -z "${proxymon_squidinterceptport:-}" ] || squid_interceptport="$proxymon_squidinterceptport"
+    local squid_checkedport
+    for squid_checkedport in "$squid_mgrport" "$squid_interceptport"; do
+        if ! [[ "$squid_checkedport" =~ $UH_UINT ]] || [ "${#squid_checkedport}" -gt 5 ] || [ "$squid_checkedport" -lt 1 ] || [ "$squid_checkedport" -gt 65535 ]; then
+            abort "invalid Squid port: $squid_checkedport -abort"
         fi
     done
 
@@ -2022,15 +2022,15 @@ PANEL_DOMAINS=
 
 # Network
 LAN=${lan_answer}
-SERVER_IP=${server_ip_answer}
+SERVER_IP=${serverip_answer}
 RANGE=${lan_range}
 
 # Squid
 SQUID_LOG_DIR=/var/log/squid
 SQUID_LOG_FILE=\$SQUID_LOG_DIR/access.log
 SQUID_MGR_HOST=127.0.0.1
-SQUID_MGR_PORT=${squid_mgr_port}
-SQUID_INTERCEPT_PORT=${squid_intercept_port}
+SQUID_MGR_PORT=${squid_mgrport}
+SQUID_INTERCEPT_PORT=${squid_interceptport}
 SQUID_MGR_PASSWD=
 
 # ACL
@@ -2073,7 +2073,7 @@ WARNING_HTML=${WEB_ROOT}/warning/warning.html
 BANDATA_HOTSPOT=${hotspot_enabled}
 BANDATA_DNS=${bandata_dns}
 HOTSPOT_PATH=${hotspot_dir}
-UPDATE_REALNAME=${update_realname_flag}
+UPDATE_REALNAME=${realname_update}
 
 # Backup
 BACKUP_DIR=/etc/bak/proxymon
@@ -2103,7 +2103,7 @@ cron_d_write() (
     (umask 077; : >> "${cron_file}.lock") || return 1
     exec 201>"${cron_file}.lock" || return 1
     flock -x 201 || return 1
-    if [ -e "${cron_file}.update-disabled" ] && [ "${UPDATE_CRON_OWNER:-}" != "$$" ]; then
+    if [ -e "${cron_file}.update-disabled" ] && [ "${update_cronowner:-}" != "$$" ]; then
         return 1
     fi
     [ ! -L "$cron_file" ] || return 1
@@ -2298,7 +2298,7 @@ confirm_install_replacements() {
     printf ' %s\n' "${existing_configs[@]}"
     echo "Apache will be configured and restarted."
     echo "Squid log rotation and squid.conf permissions will be configured."
-    if [ "${PROXYMON_CONFIRM_CONFIG_CHANGES:-}" != yes ]; then
+    if [ "${proxymon_configchanges:-}" != yes ]; then
         read -r -p "Continue with these changes? [Y/n]: " answer || answer=n
         case "${answer,,}" in
             ""|y|yes) ;;
@@ -2314,13 +2314,13 @@ confirm_install_replacements() {
 do_install() {
     check_requirements install
     local failure_message active_sites apache_mod header_name header_value
-    local env_file_path env_owner env_perms env_group_digit env_other_digit
+    local env_filepath real_owner real_perms env_groupperms env_otherperms
     local -a squid_logs
     confirm_install_replacements
-    if "$lan_change_requested"; then
-        apply_setup_lan "$lan_answer" "$lan_original_cidr" "$lan_cidr_answer" || exit 1
+    if "$lan_changerequested"; then
+        apply_setup_lan "$lan_answer" "$lan_originalcidr" "$lan_cidranswer" || exit 1
     else
-        check_static_lan "$lan_answer" "${lan_cidr_answer%/*}"
+        check_static_lan "$lan_answer" "${lan_cidranswer%/*}"
     fi
     failure_message="cannot install required packages"
     install_deps
@@ -2376,23 +2376,23 @@ do_install() {
     # Load env to get ACL paths defined by create_proxymon_env()
     # Verify ownership/permissions before sourcing -- this file is executed
     # as root, so it must not be writable by anyone other than root.
-    env_file_path="$proxymon_env"
+    env_filepath="$proxymon_env"
     failure_message="cannot read file owner or permissions"
-    env_owner=$(stat -c '%U' "$env_file_path" 2>/dev/null) || { report_failure; exit 1; }
+    real_owner=$(stat -c '%U' "$env_filepath" 2>/dev/null) || { report_failure; exit 1; }
     failure_message="cannot read file owner or permissions"
-    env_perms=$(stat -c '%a' "$env_file_path" 2>/dev/null) || { report_failure; exit 1; }
-    env_group_digit="${env_perms: -2:1}"
-    env_other_digit="${env_perms: -1}"
-    if [ "$env_owner" != "root" ] || [[ "$env_group_digit" =~ [2367] ]] || [[ "$env_other_digit" =~ [2367] ]]; then
-        if [ "$env_owner" != "root" ]; then
+    real_perms=$(stat -c '%a' "$env_filepath" 2>/dev/null) || { report_failure; exit 1; }
+    env_groupperms="${real_perms: -2:1}"
+    env_otherperms="${real_perms: -1}"
+    if [ "$real_owner" != "root" ] || [[ "$env_groupperms" =~ [2367] ]] || [[ "$env_otherperms" =~ [2367] ]]; then
+        if [ "$real_owner" != "root" ]; then
             warn "proxymon.env: owner is not root -alert"
         fi
-        if [[ "$env_group_digit" =~ [2367] ]] || [[ "$env_other_digit" =~ [2367] ]]; then
+        if [[ "$env_groupperms" =~ [2367] ]] || [[ "$env_otherperms" =~ [2367] ]]; then
             warn "proxymon.env: group or others can write -alert"
         fi
         abort "proxymon.env: unsafe owner or permissions -abort"
     fi
-    load_proxymon_env "$env_file_path" || abort "cannot load proxymon.env -abort"
+    load_proxymon_env "$env_filepath" || abort "cannot load proxymon.env -abort"
 
     # Create ACL directories
     # ACL_BANDATA_PATH ships inside config/bandata/acl/ with its 4 files
@@ -2715,7 +2715,7 @@ EOF
     info "Access Warning Portal: http://${SERVER_IP}:${WARNING_PORT}"
 }
 
-web_preserved_paths=(
+web_preservedpaths=(
     "squidreports/report"
     "squidreports/reportstats"
     "squidreports/domain-suffixes.txt"
@@ -2743,7 +2743,7 @@ secure_web_code() (
     fi
     chown root:root . || return 1
     chmod 755 . || return 1
-    for preserved in "${web_preserved_paths[@]}"; do
+    for preserved in "${web_preservedpaths[@]}"; do
         prune_args+=(-path "$source_root/$preserved" -o)
     done
     prune_args+=(-false)
@@ -2783,7 +2783,7 @@ secure_web_code() (
 # Refreshes code under $WEB_ROOT and the root scripts under
 # $CONFIG_DIR. Keeps data and configuration files. Reads existing
 # location/port keys, applies Apache paths/ports and refreshes module cron
-# entries. Copies every file under modules/ except web_preserved_paths.
+# entries. Copies every file under modules/ except web_preservedpaths.
 
 do_update() {
     check_requirements update
@@ -2840,8 +2840,8 @@ do_update() {
     update_target "$REPORT_PATH" d755 www-data:www-data
     update_target "$REPORT_STATS_PATH" d755 www-data:www-data
     update_target "$TOOL_REPORT_DIR" d755 root:root
-    update_target "$update_cron_file"
-    update_target "${update_cron_file}.lock" 600
+    update_target "$update_cronfile"
+    update_target "${update_cronfile}.lock" 600
     update_preflight
     update_backup "$script_dir/config/tools/pmbk.sh"
     update_begin
@@ -2881,7 +2881,7 @@ do_update() {
 
 do_uninstall() {
     local failure_message chain_pair base_chain target_chain rule_num
-    local bandata_chain remaining_sites
+    local bandata_chain remaining_sites site_list
     failure_message="cannot read locations from proxymon.env"
     configure_locations
 
@@ -3038,8 +3038,13 @@ do_uninstall() {
     systemctl restart apache2 || abort "cannot restart apache2 -abort"
 
     failure_message="cannot list enabled Apache sites"
-    remaining_sites=$(a2query -s | awk '{print $1}' | paste -sd ' ')
-    info "Remaining Apache sites: $remaining_sites"
+    if ! site_list=$(LC_ALL=C a2query -s 2>&1); then
+        [[ "$site_list" == "No site matches"* ]] \
+            || abort "cannot list enabled Apache sites -abort"
+        site_list=""
+    fi
+    remaining_sites=$(awk '/\(enabled by/{print $1}' <<< "$site_list" | paste -sd ' ')
+    info "Remaining Apache sites: ${remaining_sites:-none}"
 
     info "Proxy Monitor uninstalled successfully"
     info "Restart to clear remaining temporary Bandata rules"

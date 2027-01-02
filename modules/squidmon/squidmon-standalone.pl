@@ -259,8 +259,6 @@ sub format_number {
     return $num;
 }
 
-# Last $count lines of $path, oldest first; empty when it cannot be read.
-# Used to complete a short current log with the last rotation.
 # Reads the last $count lines of a log in 8 KB blocks from the end. Empty
 # lines at the end are dropped, so they never take the place of a record.
 sub read_current_log {
@@ -296,6 +294,8 @@ sub read_current_log {
     return @log_lines;
 }
 
+# Last $count lines of $path, oldest first; empty when it cannot be read.
+# Used to complete a short current log with the last rotation.
 sub read_last_lines {
     my ($path, $count) = @_;
     return () if !$count || $count <= 0 || !-r $path;

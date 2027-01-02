@@ -581,7 +581,7 @@ FILE: squidai/index.html
     <div class="sidebar-section">
       <div class="sidebar-title">System Status</div>
       <div class="stat-row">
-        <span class="stat-key">IA</span>
+        <span class="stat-key" id="statLLMLabel">AI</span>
         <span class="stat-val" id="statLLM">Checking…</span>
       </div>
     </div>
@@ -686,6 +686,7 @@ function initUI() {
   set('wcBlockDesc',     t.welcomeCardBlockDesc);
   set('wcSecTitle',      t.welcomeCardSecTitle);
   set('wcSecDesc',       t.welcomeCardSecDesc);
+  set('statLLMLabel',    t.labelAi);
 }
 // ── LLM STATUS CHECK ──────────────────────────────────────────────
 async function checkLLMStatus() {
@@ -2132,20 +2133,6 @@ function renderBlockTable(data, title, mode) {
   const nameLabel = t.labelName;
   const hitsLabel = t.labelHits;
 
-  if (mode === 'patterns') {
-    const rows = incidents.map(inc => {
-      const sev = inc.severity === 'CRITICAL' ? ' style="color:var(--red);font-weight:600"'
-                : inc.severity === 'HIGH'     ? ' style="color:var(--amber)"' : '';
-      const pat = `<code style="font-family:var(--mono);font-size:11px;background:var(--surface2);padding:1px 6px;border-radius:3px;color:var(--accent)">${escHtml(inc.pattern || inc.domain || '')}</code>`;
-      return `<tr><td class="ip-cell">${inc.ip}</td><td class="name-cell">${escHtml(inc.name)}</td><td class="hits-cell"${sev}>${inc.hits}</td><td class="domain-cell">${pat}</td></tr>`;
-    }).join('');
-    return `${missingWarning}<p>${title} <span style="color:var(--text-muted);font-size:12px">${t.recordCount(count)}</span></p>
-      <table>
-        <thead><tr><th>IP</th><th class="name-cell">${nameLabel}</th><th class="hits-cell">${hitsLabel}</th><th>${t.labelPattern}</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-  }
-
   let rows = '';
   for (const inc of incidents) {
     const domainList = inc.domains && inc.domains.length ? inc.domains : [inc.domain || ''];
@@ -2235,7 +2222,7 @@ async function callLLM(systemInstruction, history, attempt = 1) {
       await new Promise(r => setTimeout(r, delay));
       return callLLM(systemInstruction, history, attempt + 1);
     }
-    throw new Error(data.error.message || 'Error en respuesta');
+    throw new Error(data.error.message || t.responseError);
   }
 
   return data.candidates?.[0]?.content?.parts?.[0]?.text || t.noAnswer;
